@@ -6,6 +6,12 @@
 <title>Speed Breaker Logger</title>
 <meta name="claude:search" content="A phone data logger for drivers that records the accelerometer, gyroscope, orientation and GPS on every axis, with a large striped button to tag speed breakers at the current position. Live strip charts read like a seismograph, a route trace shows 50 m alert circles, and a table lists each tagged breaker with CSV and JSON export and automatic upload of each drive to a GitHub repository. Also called a road survey app, bump detector or vehicle sensor dashboard.">
 <meta name="theme-color" content="#1c1e21">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Breakers">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 42'%3E%3Cpath d='M24 4 L45 39 H3 Z' fill='%23fff' stroke='%23dc3c3d' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath d='M11 32.5 H18 C20.5 32.5 21 24.5 24 24.5 C27 24.5 27.5 32.5 30 32.5 H37' fill='none' stroke='%23111' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -266,6 +272,7 @@ details[open]>summary::after{content:"Hide"}
       <summary>Recording tips and what the files contain</summary>
       <ul>
         <li>Open this page from an https:// address in Chrome on Android or Safari on iPhone, tap Start recording, and allow Motion and Location. The screen stays on while recording.</li>
+        <li><b>Use it as an app</b>: on iPhone tap Share › Add to Home Screen; on Android, Install app from the menu. It opens full screen and starts without a connection. On iPhone the app keeps its own saved drives and access key, separate from Safari, so paste the key once more there.</li>
         <li>Mount the phone firmly in any position. A loose phone rattles and adds noise to every axis.</li>
         <li>Tag as the front wheels go over the breaker: tap the yellow button, press Space, or use a Bluetooth presenter clicker (Page Down or arrow keys). Undo removes the last tag. If you are driving, let a passenger tag or use a clicker.</li>
         <li>After each tag the logger looks 5 s back and 2.5 s ahead for the strongest vertical jolt, takes the moment the front wheels hit it, and moves the point back along your GPS track to that spot. Press lag in the table shows the correction.</li>
@@ -1138,6 +1145,7 @@ setUI(); renderMarks(); ghRender();
 if (EMBED) { $('#ghForm').querySelectorAll('input,button').forEach(x => { x.disabled = true; }); ghSay('Uploading to GitHub works on the hosted page. This preview cannot reach other sites.'); }
 else if (GH.cfg && GH.cfg.token) ghSay(`Uploads go to ${GH.cfg.repo} on ${GH.cfg.branch}.`);
 DB.open().then(recover).then(loadHistory).then(ghPump);
+if (!EMBED && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }
 if (EMBED) startDemo(26000);
 requestAnimationFrame(loop);
 if (window.claude && typeof window.claude.use === 'function') { try { window.claude.use('downloads').then(d => { DL = d || null; dlUI(); }).catch(() => {}); } catch (e) {} }

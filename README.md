@@ -4,6 +4,10 @@ A single-page web app for phones that records a car's motion on every axis (acce
 
 **Open it on your phone:** https://rbgo404.github.io/speed-breaker-logger/ in Chrome on Android or Safari on iPhone. Tap **Start recording** and allow Motion and Location. The screen stays on while recording.
 
+## Use it as an app
+
+On iPhone, open the link in Safari and tap **Share › Add to Home Screen**; on Android, use **Install app** in Chrome's menu. It then opens full screen from its own icon and starts even without a connection. On iPhone the home-screen app keeps its own saved drives and access key, separate from Safari, so paste the key once more inside the app.
+
 ## Tagging a speed breaker
 
 Press the yellow button as the front wheels go over the breaker. Space, Page Down, the arrow keys or a Bluetooth presenter clicker work too, and **Undo** removes the last tag. If you are driving, let a passenger tag or use a clicker.
