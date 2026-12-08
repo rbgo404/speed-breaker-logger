@@ -220,6 +220,13 @@ td a{color:inherit;text-decoration-color:var(--markl);text-decoration-thickness:
 .fl input{font-size:16px;min-height:44px;padding:0 12px;border:1px solid var(--edge);border-radius:10px;background:var(--bg);color:var(--ink);width:100%}
 .ghf .full{grid-column:1/-1}
 .ghf .chk{margin:0}
+.ghx summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--ink2)}
+summary{list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"Show";margin-inline-start:auto;padding-inline-start:12px;font-size:15px;font-weight:600;color:var(--s1)}
+details[open]>summary::after{content:"Hide"}
+.chk input{flex:none}
+.ghx .ghf{margin-top:4px}
 #ghMsg{margin:12px 0 0;font-weight:600;min-height:1.5em}
 .bad,.hist li span.bad{color:var(--rec)}
 @media (max-width:640px){.ghf{grid-template-columns:minmax(0,1fr)}}
@@ -228,18 +235,22 @@ td a{color:inherit;text-decoration-color:var(--markl);text-decoration-thickness:
   <div class="wrap">
     <div class="panel">
       <div class="ph"><h2>Push to GitHub</h2><span class="u" id="ghState">Off</span></div>
-      <p class="cap" style="margin-top:0">When a drive stops, the logger commits it to your repository: the drive’s speed breakers, its details, the compressed sensor trace, and an updated speed-breakers.json covering every drive. If the phone is offline, it waits and tries again.</p>
+      <p class="cap" style="margin-top:0">Paste your access key once. After that, every drive is committed to <b id="ghTarget">rbgo404/road-data</b> when you tap Stop: its speed breakers, its details, the compressed sensor trace, and an updated speed-breakers.json covering every drive. Drives recorded offline wait and upload when the connection is back.</p>
       <form class="ghf" id="ghForm" autocomplete="off">
-        <label class="fl">Repository<input id="ghRepo" placeholder="your-name/road-data" autocapitalize="off" spellcheck="false"></label>
-        <label class="fl">Access token<input id="ghTok" type="password" placeholder="github_pat_…" autocapitalize="off" spellcheck="false"></label>
-        <label class="fl">Branch<input id="ghBranch" placeholder="Default branch" autocapitalize="off" spellcheck="false"></label>
-        <label class="fl">Folder in the repository<input id="ghDir" value="data" autocapitalize="off" spellcheck="false"></label>
-        <label class="chk full"><input type="checkbox" id="ghAuto" checked> Upload automatically when a drive stops</label>
-        <label class="chk full"><input type="checkbox" id="ghTrace" checked> Include the full sensor trace (compressed, the largest file)</label>
-        <div class="btns full"><button class="ghost" id="ghSave" type="submit">Save and test</button><button class="ghost" id="ghAll" type="button" hidden>Upload saved drives</button><button class="ghost" id="ghForget" type="button" hidden>Remove token</button></div>
+        <label class="fl full">Access key<input id="ghTok" type="password" placeholder="github_pat_…" autocapitalize="off" spellcheck="false"></label>
+        <div class="btns full"><button class="ghost" id="ghSave" type="submit">Save and test</button><button class="ghost" id="ghAll" type="button" hidden>Upload saved drives</button><button class="ghost" id="ghForget" type="button" hidden>Remove key</button></div>
+        <details class="full ghx"><summary>Repository and upload settings</summary>
+          <div class="ghf">
+            <label class="fl">Repository<input id="ghRepo" value="rbgo404/road-data" autocapitalize="off" spellcheck="false"></label>
+            <label class="fl">Branch<input id="ghBranch" value="main" autocapitalize="off" spellcheck="false"></label>
+            <label class="fl">Folder in the repository<input id="ghDir" value="data" autocapitalize="off" spellcheck="false"></label>
+            <label class="chk full"><input type="checkbox" id="ghAuto" checked> Upload automatically when a drive stops</label>
+            <label class="chk full"><input type="checkbox" id="ghTrace" checked> Include the full sensor trace (compressed, the largest file)</label>
+          </div>
+        </details>
       </form>
       <p id="ghMsg" role="status" aria-live="polite"></p>
-      <p class="cap">Use a fine-grained token limited to this one repository, with Contents set to Read and write. It stays in this browser on this phone and is sent only to GitHub. A private repository keeps your GPS tracks private.</p>
+      <p class="cap">The access key is a GitHub fine-grained token with Contents set to Read and write on the repository. It stays in this browser on this phone and is sent only to GitHub.</p>
     </div>
   </div>
 </section>
@@ -892,6 +903,7 @@ const need = () => { if (!S.sess || (!S.n && !S.marks.length && !S.fixes.length)
 
 /* ---------- GitHub upload ---------- */
 const GHK = 'speed-breaker-logger.github', GHS = {busy: false, cur: null}, GH = {cfg: null};
+const GHDEF = {repo: 'rbgo404/road-data', branch: 'main', folder: 'data'};
 try { GH.cfg = EMBED ? null : JSON.parse(localStorage.getItem(GHK) || 'null'); } catch (e) { GH.cfg = null; }
 const ghReady = () => !EMBED && !!(GH.cfg && GH.cfg.token && GH.cfg.repo && GH.cfg.branch);
 function ghStore(c) { GH.cfg = c; try { if (c) localStorage.setItem(GHK, JSON.stringify(c)); else localStorage.removeItem(GHK); } catch (e) {} }
@@ -900,9 +912,9 @@ function ghSay(msg, bad) { const m = $('#ghMsg'); m.textContent = msg || ''; m.c
 function ghErr(e) {
   if (e.plain) return e.message;
   if (e.net) return 'Cannot reach GitHub right now. Uploads resume when the connection is back.';
-  if (e.status === 401) return 'GitHub rejected the token. Paste a new one and save again.';
-  if (e.status === 403) return /rate limit/i.test(e.message) ? 'GitHub’s rate limit was reached. Uploads resume shortly.' : 'The token cannot write to this repository. Give it Contents: Read and write.';
-  if (e.status === 404) return 'Repository not found, or the token has no access to it.';
+  if (e.status === 401) return 'GitHub rejected this access key. Paste a new one and save again.';
+  if (e.status === 403) return /rate limit/i.test(e.message) ? 'GitHub’s rate limit was reached. Uploads resume shortly.' : 'This access key cannot write to the repository. It needs Contents: Read and write.';
+  if (e.status === 404) return 'Repository not found, or this access key has no access to it.';
   return 'GitHub said: ' + e.message;
 }
 async function ghApi(c, path, o) {
@@ -993,7 +1005,8 @@ async function recover() {
 }
 function ghRender() {
   const c = GH.cfg || {};
-  $('#ghRepo').value = c.repo || ''; $('#ghBranch').value = c.branch || ''; $('#ghDir').value = c.folder != null ? c.folder : 'data';
+  $('#ghRepo').value = c.repo || GHDEF.repo; $('#ghBranch').value = c.branch || GHDEF.branch; $('#ghDir').value = c.folder != null ? c.folder : GHDEF.folder;
+  $('#ghTarget').textContent = c.repo || GHDEF.repo;
   $('#ghAuto').checked = c.auto !== false; $('#ghTrace').checked = c.trace !== false;
   $('#ghTok').placeholder = c.token ? 'Saved. Paste a new one to replace' : 'github_pat_…';
   $('#ghState').textContent = EMBED ? 'Hosted page only' : ghReady() ? 'On, ' + c.repo : 'Off';
@@ -1051,22 +1064,24 @@ window.addEventListener('pagehide', () => { if (S.mode === 'live') { saveChunk(S
 $('#ghForm').addEventListener('submit', async e => {
   e.preventDefault();
   if (EMBED) return;
-  const repo = $('#ghRepo').value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '');
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return ghSay('Enter the repository as owner/name, for example your-name/road-data.', true);
+  const repo = ($('#ghRepo').value.trim() || GHDEF.repo).replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '');
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return ghSay('Enter the repository as owner/name, for example rbgo404/road-data.', true);
   const token = $('#ghTok').value.trim() || (GH.cfg && GH.cfg.token) || '';
-  if (!token) return ghSay('Paste an access token first.', true);
+  if (!token) return ghSay('Paste your access key first.', true);
   const c = {repo, branch: $('#ghBranch').value.trim(), folder: $('#ghDir').value.trim().replace(/^\/+|\/+$/g, ''), token, auto: $('#ghAuto').checked, trace: $('#ghTrace').checked};
   const btn = $('#ghSave'); btn.disabled = true; ghSay(`Checking access to ${repo}…`);
   try {
     const k = await ghCheck(c);
     c.branch = k.branch; ghStore(c); $('#ghTok').value = ''; ghRender();
-    ghSay(`Connected to ${repo} on ${c.branch}.${k.empty ? ' The repository is empty, so the first upload will start it with a README.' : ''}${k.priv ? '' : ' This repository is public: anyone can see the drives, including the GPS tracks.'}`);
+    let waiting = 0;
+    if (c.auto !== false) for (const s of (await DB.all('sessions')) || []) if (s.mode === 'live' && s.endedAt && s.gh !== 'done') { await DB.merge(s.id, {gh: 'pending', ghErr: null}); waiting++; }
+    ghSay(`Connected to ${repo} on ${c.branch}.${waiting ? ` Uploading ${waiting} saved drive${waiting === 1 ? '' : 's'} now.` : ' Drives upload when you tap Stop.'}${k.priv ? '' : ' This repository is public: anyone can see the drives, including the GPS tracks.'}`);
     await loadHistory(); ghPump();
   } catch (x) { ghSay(ghErr(x), true); }
   finally { btn.disabled = false; }
 });
 ['#ghAuto', '#ghTrace'].forEach(id => $(id).addEventListener('change', () => { if (!GH.cfg) return; GH.cfg.auto = $('#ghAuto').checked; GH.cfg.trace = $('#ghTrace').checked; ghStore(GH.cfg); }));
-$('#ghForget').addEventListener('click', e => confirmTap(e.currentTarget, () => { if (GH.cfg) { delete GH.cfg.token; ghStore(GH.cfg); } ghRender(); loadHistory(); ghSay('Token removed from this phone. Uploads are off.'); }));
+$('#ghForget').addEventListener('click', e => confirmTap(e.currentTarget, () => { if (GH.cfg) { delete GH.cfg.token; ghStore(GH.cfg); } ghRender(); loadHistory(); ghSay('Access key removed from this phone. Uploads are off.'); }));
 $('#ghAll').addEventListener('click', async () => {
   const list = ((await DB.all('sessions')) || []).filter(s => s.mode === 'live' && s.endedAt && s.gh !== 'done');
   if (!list.length) return ghSay('Every saved drive is already on GitHub.');

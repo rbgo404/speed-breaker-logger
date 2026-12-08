@@ -12,7 +12,9 @@ After each tag the logger looks 5 s back and 2.5 s ahead for the strongest verti
 
 ## Upload to GitHub
 
-In **Push to GitHub**, enter `rbgo404/road-data` and a fine-grained personal access token limited to that repository, with **Contents: Read and write**. The token stays in the phone's browser and is sent only to GitHub. Each drive is committed when you tap **Stop**; drives recorded offline wait and upload when the connection returns.
+The logger uploads to `rbgo404/road-data` (branch `main`, folder `data`) by default, so each person only pastes an **access key** in **Push to GitHub** and taps **Save and test**. The key is a fine-grained personal access token with **Contents: Read and write** on that repository. It stays in the phone's browser and is sent only to GitHub.
+
+Saving the key also uploads any drives already recorded on that phone. After that, each drive is committed when you tap **Stop**; drives recorded offline wait and upload when the connection returns. The repository, branch and folder can be changed under **Repository and upload settings**.
 
 What lands in the data repository is described in its README.
 
