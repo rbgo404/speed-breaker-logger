@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Speed Breaker Logger</title>
+<meta name="claude:search" content="A phone data logger for drivers that records the accelerometer, gyroscope, orientation and GPS on every axis, with a large striped button to tag speed breakers at the current position. Live strip charts read like a seismograph, a route trace shows 50 m alert circles, and a table lists each tagged breaker with CSV and JSON export and automatic upload of each drive to a GitHub repository. Also called a road survey app, bump detector or vehicle sensor dashboard.">
+<meta name="theme-color" content="#1c1e21">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 42'%3E%3Cpath d='M24 4 L45 39 H3 Z' fill='%23fff' stroke='%23dc3c3d' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath d='M11 32.5 H18 C20.5 32.5 21 24.5 24 24.5 C27 24.5 27.5 32.5 30 32.5 H37' fill='none' stroke='%23111' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+/* VOICE   work tool for a moving car: glanceable numbers, big targets, quiet chrome
+   IDEA    a road-survey strip-chart recorder: seismograph traces of the car body, road-marking tags
+   PICTURE live vertical-acceleration trace with yellow breaker tags, beside the route with 50 m alert circles
+   COLOUR  white by day, asphalt by night; ink traces; x/y/z blue, orange, aqua; road-marking yellow for breakers
+   TYPE    Overpass (highway-sign lettering) throughout, tabular figures for live values
+   LAYOUT  laptop: stats row, trace left and route right, six axis charts below; phone: stats, trace, route, axes, sticky action bar */
+:root{color-scheme:light;--bg:#fff;--panel:#fff;--ink:#16181b;--ink2:#5b6067;--grid:#eceef0;--axis:#c3c7cc;--edge:rgba(0,0,0,.13);--markl:#a87700;--s1:#257de0;--s2:#f47230;--s3:#00b894;--quiet:#a4a9af;--asph:#1c1e21;--yel:#ffc21a;--rec:#dc3c3d;--good:#0aac23;--warn:#fbb315}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme=light])){color-scheme:dark;--bg:#111315;--panel:#181a1d;--ink:#eceef0;--ink2:#a3a9b0;--grid:#25282c;--axis:#464b51;--edge:rgba(255,255,255,.12);--markl:#ffc21a;--s1:#338ced;--s2:#e76624;--s3:#00a888;--quiet:#6c727a;--asph:#0a0b0c}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#111315;--panel:#181a1d;--ink:#eceef0;--ink2:#a3a9b0;--grid:#25282c;--axis:#464b51;--edge:rgba(255,255,255,.12);--markl:#ffc21a;--s1:#338ced;--s2:#e76624;--s3:#00a888;--quiet:#6c727a;--asph:#0a0b0c}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;padding-bottom:calc(116px + env(safe-area-inset-bottom,0px))}
+h1,h2{margin:0;line-height:1.05;letter-spacing:-.02em}
+button,input{font:inherit;color:inherit}
+button{touch-action:manipulation}
+button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--s1);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding:clamp(16px,3vw,32px) max(16px,4vw)}
+.mut{color:var(--ink2)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--asph);color:#f2f3f4;padding:calc(12px + env(safe-area-inset-top,0px)) max(16px,4vw) 14px}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand svg{flex:none}
+.brand h1{font-size:clamp(26px,5.4vw,40px);font-weight:800}
+.state{display:flex;align-items:center;gap:12px;font-size:17px;font-weight:600}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:5px 13px;border-radius:99px;background:#2e3135;font-weight:600;white-space:nowrap}
+.pill::before{content:"";width:10px;height:10px;border-radius:50%;background:#8a9097}
+.pill.rec::before{background:var(--rec);animation:blink 1.2s steps(2) infinite}
+.pill.demo{background:var(--yel);color:#111}
+.pill.demo::before{background:#111}
+@keyframes blink{50%{opacity:.2}}
+.notice{max-width:1240px;margin:12px auto 0;padding:10px 14px;border-radius:10px;background:#2e3135;color:#f2f3f4;font-size:15px;border-inline-start:4px solid var(--yel)}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <svg viewBox="0 0 48 42" width="42" height="37" aria-hidden="true"><path d="M24 4 L45 39 H3 Z" fill="#fff" stroke="#dc3c3d" stroke-width="5" stroke-linejoin="round"/><path d="M11 32.5 H18 C20.5 32.5 21 24.5 24 24.5 C27 24.5 27.5 32.5 30 32.5 H37" fill="none" stroke="#111" stroke-width="3.4" stroke-linecap="round"/></svg>
+      <h1>Speed breaker logger</h1>
+    </div>
+    <div class="state"><span id="pill" class="pill">Ready</span><span id="clock" class="num">0:00</span></div>
+  </div>
+  <p id="notice" class="notice" hidden></p>
+</header>
+
+<main>
+<style>
+.stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-bottom:1px solid var(--edge);margin-bottom:16px}
+.st{padding:4px 14px 12px;border-inline-start:1px solid var(--edge);display:flex;flex-direction:column;justify-content:flex-end;gap:2px}
+.st:first-child{border-inline-start:0;padding-inline-start:0}
+.lab{font-size:14px;color:var(--ink2)}
+.st b{font-size:26px;font-weight:800;line-height:1.1;white-space:nowrap}
+.st .u{font-size:14px;color:var(--ink2);white-space:nowrap}
+.st.hero b{font-size:clamp(44px,6.4vw,64px);line-height:1}
+.gq{display:inline-flex;align-items:center;gap:6px}
+.gq::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--q,#8a9097)}
+.hgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px}
+.panel{background:var(--panel);border:1px solid var(--edge);border-radius:14px;padding:14px 16px 16px;display:flex;flex-direction:column}
+.ph{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin-bottom:6px}
+.ph h2{font-size:21px;font-weight:800}
+.ph .u{font-size:14px;color:var(--ink2)}
+.lg{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:14px;color:var(--ink2);min-height:22px}
+.lg .k{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.lg i{width:16px;height:3px;border-radius:2px}
+.lg b{color:var(--ink);font-weight:600;min-width:3.6em;display:inline-block}
+.fig{position:relative;height:176px;margin-top:6px}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+.fig-l{height:clamp(230px,30vw,330px)}
+.map .fig{flex:1;min-height:270px}
+.cap{margin:8px 0 0;font-size:14px;color:var(--ink2)}
+.seg{display:inline-flex;border:1px solid var(--edge);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:none;padding:0 13px;min-height:44px;font-size:15px;font-weight:600;cursor:pointer;color:var(--ink2)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.tl{display:flex;align-items:center;gap:12px;margin-top:6px}
+.tl input{flex:1;accent-color:var(--markl);min-height:44px}
+.ghost{border:1px solid var(--edge);background:var(--panel);border-radius:10px;padding:0 14px;min-height:44px;font-weight:600;font-size:15px;cursor:pointer;white-space:nowrap}
+.ghost:hover{border-color:var(--ink2)}
+.ghost:disabled{opacity:.45;cursor:default}
+@media (max-width:900px){.hgrid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.st:nth-child(4){border-inline-start:0;padding-inline-start:0}.st:nth-child(n+4){border-top:1px solid var(--edge);padding-top:8px}.st b{font-size:21px}.st.hero b{font-size:42px}.st{padding-inline:10px}}
+</style>
+<section class="band" aria-label="Live view">
+  <div class="wrap">
+    <div class="stats">
+      <div class="st hero"><span class="lab">Speed</span><b id="vSpd">–</b><span class="u">km/h</span></div>
+      <div class="st"><span class="lab">GPS accuracy</span><b id="vAcc" class="num">–</b><span id="vQ" class="u gq">No fix</span></div>
+      <div class="st"><span class="lab">Heading</span><b id="vHdg">–</b><span class="u">from GPS</span></div>
+      <div class="st"><span class="lab">Motion rate</span><b id="vHz" class="num">–</b><span class="u">samples/s</span></div>
+      <div class="st"><span class="lab">Distance</span><b id="vDist" class="num">0.00</b><span class="u">km</span></div>
+      <div class="st"><span class="lab">Breakers</span><b id="vMarks" class="num">0</b><span class="u">tagged</span></div>
+    </div>
+    <div class="hgrid">
+      <div class="panel" id="heroPanel">
+        <div class="ph"><h2>Vertical acceleration</h2>
+          <div class="seg" id="seg" role="group" aria-label="Time window for all charts"><button data-w="10000" aria-pressed="false">10 s</button><button data-w="20000" aria-pressed="true">20 s</button><button data-w="60000" aria-pressed="false">60 s</button></div>
+        </div>
+        <div class="lg" id="lg-bump"></div>
+        <div class="fig fig-l"><canvas id="c-bump" role="img" aria-label="Vertical and horizontal acceleration in the road frame, with speed breaker tags"></canvas></div>
+        <div class="tl" id="tl" hidden><input type="range" id="tlr" min="0" max="1000" value="1000" aria-label="Move through the drive"><button class="ghost" id="bLive" hidden>Back to live</button></div>
+        <p class="cap">Gravity removed and turned to the road’s up direction, so the phone can sit at any angle (m/s²). Yellow tags are presses; the bar runs back to the bump the logger found.</p>
+      </div>
+      <div class="panel map">
+        <div class="ph"><h2>Route</h2><span class="u" id="mapInfo"></span></div>
+        <div class="fig"><canvas id="c-map" role="img" aria-label="Route trace with tagged speed breakers and 50 metre alert circles"></canvas></div>
+        <p class="cap">Circles mark the 50 m alert zone around each breaker.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.axes .sh{font-size:clamp(26px,4vw,34px);font-weight:800}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:14px}
+.grid3 .ph h2{font-size:18px}
+.grid3 .fig{flex:1;min-height:176px}
+.grid3 .lg{gap:2px 12px}
+@media (max-width:1000px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.grid3{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band axes" aria-label="All sensor axes">
+  <div class="wrap">
+    <div class="ph"><h2 class="sh">Every axis</h2><p class="cap" style="margin:0">Phone axes: x across the screen, y up the screen, z out of the glass.</p></div>
+    <div class="grid3">
+      <div class="panel"><div class="ph"><h2>Linear acceleration</h2><span class="u">m/s², gravity removed</span></div><div class="lg" id="lg-lin"></div><div class="fig"><canvas id="c-lin" role="img" aria-label="Linear acceleration on x, y and z"></canvas></div></div>
+      <div class="panel"><div class="ph"><h2>Acceleration with gravity</h2><span class="u">m/s²</span></div><div class="lg" id="lg-grav"></div><div class="fig"><canvas id="c-grav" role="img" aria-label="Acceleration including gravity on x, y and z"></canvas></div></div>
+      <div class="panel"><div class="ph"><h2>Rotation rate</h2><span class="u">°/s, gyroscope</span></div><div class="lg" id="lg-rot"></div><div class="fig"><canvas id="c-rot" role="img" aria-label="Rotation rate around x, y and z"></canvas></div></div>
+      <div class="panel"><div class="ph"><h2>Orientation</h2><span class="u">degrees</span></div><div class="lg" id="lg-ori"></div><div class="fig"><canvas id="c-ori" role="img" aria-label="Phone orientation angles beta, gamma and alpha"></canvas></div></div>
+      <div class="panel"><div class="ph"><h2>Body rotation, road frame</h2><span class="u">°/s</span></div><div class="lg" id="lg-body"></div><div class="fig"><canvas id="c-body" role="img" aria-label="Pitch and roll rate and turning rate of the car"></canvas></div></div>
+      <div class="panel"><div class="ph"><h2>Speed</h2><span class="u">km/h, GPS</span></div><div class="lg" id="lg-spd"></div><div class="fig"><canvas id="c-spd" role="img" aria-label="GPS speed"></canvas></div></div>
+    </div>
+  </div>
+</section>
+
+<style>
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-weight:600;color:var(--ink2);text-align:start;font-size:14px;padding:8px 10px;border-bottom:1px solid var(--edge);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--edge);vertical-align:middle}
+.r{text-align:end}
+td.num,td .num{white-space:nowrap}
+.tag{display:inline-grid;place-items:center;min-width:32px;height:30px;padding:0 7px;border-radius:7px;background:var(--yel);color:#111;font-weight:800}
+td a{color:inherit;text-decoration-color:var(--markl);text-decoration-thickness:2px;text-underline-offset:3px;white-space:nowrap}
+.rowb{display:flex;gap:8px;justify-content:flex-end}
+.empty{color:var(--ink2);margin:10px 0 0}
+.scroll{overflow-x:auto}
+@media (max-width:700px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--edge)}.stack td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:0;padding:3px 0;text-align:end}.stack td::before{content:attr(data-l);color:var(--ink2);text-align:start}}
+</style>
+<section class="band" aria-label="Tagged speed breakers">
+  <div class="wrap">
+    <div class="ph"><h2 class="sh" style="font-size:clamp(26px,4vw,34px)">Speed breakers this drive</h2></div>
+    <div class="scroll" id="mkT" hidden>
+      <table class="stack"><thead><tr><th>Breaker</th><th>Time</th><th>Position</th><th class="r">Speed</th><th class="r">Bump peak</th><th class="r">Press lag</th><th></th></tr></thead><tbody id="mkb"></tbody></table>
+    </div>
+    <p class="empty" id="mkEmpty">No breakers tagged yet. Press the yellow button as your front wheels go over one.</p>
+  </div>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:6px 0 14px}
+.meta dt{font-size:14px;color:var(--ink2)}
+.meta dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px;font-size:15px}
+.chk input{width:20px;height:20px;accent-color:var(--ink)}
+.hist{list-style:none;margin:12px 0 0;padding:0}
+.hist li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--edge)}
+.hist li span{display:block;font-size:14px;color:var(--ink2)}
+.nodl .dlb{display:none}
+@media (max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" aria-label="Drive details and export">
+  <div class="wrap two">
+    <div class="panel">
+      <div class="ph"><h2>This drive</h2></div>
+      <dl class="meta" id="meta"></dl>
+      <div class="btns">
+        <button class="ghost dlb" id="xMarks">Speed breakers (CSV)</button>
+        <button class="ghost dlb" id="xTrace">Full sensor trace (CSV)</button>
+        <button class="ghost dlb" id="xJson">Drive with sensor windows (JSON)</button>
+        <button class="ghost" id="xShare" hidden>Share all files</button>
+      </div>
+      <p class="cap" id="dlNote" hidden>Exports are switched off in this preview. They work on the hosted page.</p>
+      <label class="chk"><input type="checkbox" id="snd" checked> Beep and vibrate when a breaker is tagged</label>
+    </div>
+    <div class="panel">
+      <div class="ph"><h2>Saved on this phone</h2></div>
+      <p class="cap" id="allSum" style="margin-top:0">No drives saved yet.</p>
+      <div class="btns" style="margin-top:10px">
+        <button class="ghost dlb" id="aCsv" disabled>All breakers (CSV)</button>
+        <button class="ghost dlb" id="aJson" disabled>All breakers (JSON)</button>
+      </div>
+      <ul class="hist" id="hist"></ul>
+    </div>
+  </div>
+</section>
+
+<style>
+.ghf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin-top:12px}
+.fl{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--ink2)}
+.fl input{font-size:16px;min-height:44px;padding:0 12px;border:1px solid var(--edge);border-radius:10px;background:var(--bg);color:var(--ink);width:100%}
+.ghf .full{grid-column:1/-1}
+.ghf .chk{margin:0}
+#ghMsg{margin:12px 0 0;font-weight:600;min-height:1.5em}
+.bad,.hist li span.bad{color:var(--rec)}
+@media (max-width:640px){.ghf{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" aria-label="Push to GitHub">
+  <div class="wrap">
+    <div class="panel">
+      <div class="ph"><h2>Push to GitHub</h2><span class="u" id="ghState">Off</span></div>
+      <p class="cap" style="margin-top:0">When a drive stops, the logger commits it to your repository: the drive’s speed breakers, its details, the compressed sensor trace, and an updated speed-breakers.json covering every drive. If the phone is offline, it waits and tries again.</p>
+      <form class="ghf" id="ghForm" autocomplete="off">
+        <label class="fl">Repository<input id="ghRepo" placeholder="your-name/road-data" autocapitalize="off" spellcheck="false"></label>
+        <label class="fl">Access token<input id="ghTok" type="password" placeholder="github_pat_…" autocapitalize="off" spellcheck="false"></label>
+        <label class="fl">Branch<input id="ghBranch" placeholder="Default branch" autocapitalize="off" spellcheck="false"></label>
+        <label class="fl">Folder in the repository<input id="ghDir" value="data" autocapitalize="off" spellcheck="false"></label>
+        <label class="chk full"><input type="checkbox" id="ghAuto" checked> Upload automatically when a drive stops</label>
+        <label class="chk full"><input type="checkbox" id="ghTrace" checked> Include the full sensor trace (compressed, the largest file)</label>
+        <div class="btns full"><button class="ghost" id="ghSave" type="submit">Save and test</button><button class="ghost" id="ghAll" type="button" hidden>Upload saved drives</button><button class="ghost" id="ghForget" type="button" hidden>Remove token</button></div>
+      </form>
+      <p id="ghMsg" role="status" aria-live="polite"></p>
+      <p class="cap">Use a fine-grained token limited to this one repository, with Contents set to Read and write. It stays in this browser on this phone and is sent only to GitHub. A private repository keeps your GPS tracks private.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.tips summary{cursor:pointer;font-weight:800;font-size:19px;min-height:44px;display:flex;align-items:center}
+.tips ul{margin:6px 0 0;padding-inline-start:20px;max-width:72ch}
+.tips li{margin:6px 0}
+</style>
+<section class="band" aria-label="Help">
+  <div class="wrap">
+    <details class="tips">
+      <summary>Recording tips and what the files contain</summary>
+      <ul>
+        <li>Open this page from an https:// address in Chrome on Android or Safari on iPhone, tap Start recording, and allow Motion and Location. The screen stays on while recording.</li>
+        <li>Mount the phone firmly in any position. A loose phone rattles and adds noise to every axis.</li>
+        <li>Tag as the front wheels go over the breaker: tap the yellow button, press Space, or use a Bluetooth presenter clicker (Page Down or arrow keys). Undo removes the last tag. If you are driving, let a passenger tag or use a clicker.</li>
+        <li>After each tag the logger looks 5 s back and 2.5 s ahead for the strongest vertical jolt, takes the moment the front wheels hit it, and moves the point back along your GPS track to that spot. Press lag in the table shows the correction.</li>
+        <li>If the screen turns off or you switch apps, recording pauses and the gap is noted in the drive details.</li>
+        <li><b>Speed breakers CSV</b>: one row per breaker with the corrected and pressed position, press lag, bump peak, speed, heading and GPS accuracy.</li>
+        <li><b>Full sensor trace CSV</b>: every motion sample with all axes, the road-frame values, GPS filled forward, and the breaker flags, for analysis or training a detector.</li>
+        <li><b>Drive JSON</b>: drive details, the GPS track, and a 7.5 s window of sensor data around each breaker.</li>
+        <li><b>All breakers JSON</b>: every saved breaker from every drive, ready for the 50 m alert step.</li>
+        <li>Drives stay in this browser on this phone until you delete them. Clearing the browser’s site data erases them, so export after each drive or turn on Push to GitHub.</li>
+        <li><b>On GitHub</b> each drive lands in <code>data/drives/&lt;drive id&gt;/</code> as speed-breakers.csv, drive.json and sensor-trace.csv.gz. <code>data/speed-breakers.json</code> and <code>.csv</code> hold every breaker from every phone that pushes to the repository. Deleting a breaker here updates them on the next upload; deleting a drive here leaves GitHub untouched.</li>
+      </ul>
+    </details>
+  </div>
+</section>
+</main>
+
+<style>
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--asph);padding:10px max(12px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));display:flex;gap:10px;align-items:stretch;justify-content:center;box-shadow:0 -1px 0 rgba(255,255,255,.08)}
+.bar button{border:0;border-radius:14px;min-height:58px;font-weight:800;cursor:pointer}
+.bar .sm{flex:0 0 auto;min-width:76px;padding:0 16px;background:#2e3135;color:#f2f3f4;font-size:17px}
+.bar .go{flex:1 1 auto;max-width:560px;background:#f2f3f4;color:#16181b;font-size:20px}
+.sb{flex:1 1 auto;max-width:660px;min-height:78px!important;background:var(--yel);color:#111;font-size:clamp(22px,5.6vw,30px);position:relative;overflow:hidden}
+.sb::before,.sb::after{content:"";position:absolute;left:0;right:0;height:10px;background:repeating-linear-gradient(-45deg,#111 0 9px,transparent 9px 18px)}
+.sb::before{top:0}
+.sb::after{bottom:0}
+.sb span{position:relative}
+.sb.hit{background:#111;color:var(--yel)}
+#toast{position:fixed;left:50%;bottom:calc(112px + env(safe-area-inset-bottom,0px));transform:translate(-50%,8px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:25;width:max-content;max-width:min(92vw,520px);text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#flash{position:fixed;inset:0;pointer-events:none;background:var(--yel);opacity:0;z-index:30}
+#flash.on{animation:fl .4s ease-out}
+@keyframes fl{from{opacity:.38}to{opacity:0}}
+@media (max-width:380px){.bar{gap:8px}.bar .sm{min-width:62px;padding:0 10px;font-size:16px}}
+</style>
+<nav class="bar" aria-label="Recording controls">
+  <button id="bStop" class="sm" hidden>Stop</button>
+  <button id="bMark" class="sb" hidden><span>Speed breaker</span></button>
+  <button id="bUndo" class="sm" hidden>Undo</button>
+  <button id="bStart" class="go">Start recording</button>
+  <button id="bDemo" class="sm">Demo</button>
+</nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="flash" aria-hidden="true"></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const EMBED = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const T0 = performance.timeOrigin || (Date.now() - performance.now());
+const now = () => T0 + performance.now();
+const CHK = 4096, PRE = 5000, POST = 2500, BUMP_MIN = 1.5, ALERT_M = 50;
+const CH = ['ax','ay','az','gx','gy','gz','ra','rb','rg','oa','ob','og','av','ah','yr','tr'];
+const NC = CH.length, CI = {};
+CH.forEach((k, i) => { CI[k] = i; });
+const DEC = [3,3,3,3,3,3,2,2,2,1,1,1,3,3,2,2];
+const WK = ['av','ah','ax','ay','az','gx','gy','gz','ra','rb','rg','yr','tr'];
+const PADL = 44, PADR = 12, PADB = 24;
+const S = {mode:'idle', sess:null, persist:false, chunks:[], n:0, fixes:[], marks:[], dist:0, G:null, lastT:0, ori:[NaN,NaN,NaN], win:20000, follow:true, viewEnd:0, crossF:null, crossUntil:0, hz:0, hzN:0, hzT:0, sound:true, wl:null, watch:null, hidAt:0, demo:null, dirty:true, mapDirty:true, gpsErr:'', hist:[]};
+let DL = null, AC = null, toastTm = 0;
+
+/* ---------- small helpers ---------- */
+const fin = v => v != null && isFinite(v);
+const fx = (v, d) => fin(v) ? Number(v).toFixed(d) : '';
+const r = (v, d) => fin(v) ? Math.round(v * 10 ** d) / 10 ** d : null;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rad = d => d * Math.PI / 180;
+const p2 = n => String(n).padStart(2, '0');
+const fmt = (v, d) => fin(v) ? (v < 0 ? '−' : '') + Math.abs(v).toFixed(d) : '–';
+const card = h => ['N','NE','E','SE','S','SW','W','NW'][Math.round(h / 45) % 8];
+const adiff = (a, b) => ((a - b + 540) % 360) - 180;
+function hav(a, b, c, d) { const p1 = rad(a), q1 = rad(c), dp = rad(c - a), dl = rad(d - b); const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(q1) * Math.sin(dl / 2) ** 2; return 12742000 * Math.asin(Math.min(1, Math.sqrt(h))); }
+function brg(a, b, c, d) { const p1 = rad(a), q1 = rad(c), dl = rad(d - b); const y = Math.sin(dl) * Math.cos(q1), x = Math.cos(p1) * Math.sin(q1) - Math.sin(p1) * Math.cos(q1) * Math.cos(dl); return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360; }
+function hms(t) { const d = new Date(t); return `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; }
+function dur(ms) { const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${p2(m)}:${p2(x)}` : `${m}:${p2(x)}`; }
+function iso(t) { const d = new Date(t), o = -d.getTimezoneOffset(), a = Math.abs(o); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, '0')}${o >= 0 ? '+' : '-'}${p2(Math.floor(a / 60))}:${p2(a % 60)}`; }
+function stamp(t) { const d = new Date(t); return `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`; }
+function gauss() { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTm); toastTm = setTimeout(() => t.classList.remove('on'), 2600); }
+function note(msg) { const n = $('#notice'); n.hidden = !msg; n.textContent = msg || ''; }
+
+/* ---------- on-device storage ---------- */
+const DB = {
+  db: null,
+  open() { return new Promise(res => {
+    let rq; try { rq = indexedDB.open('speed-breaker-logger', 1); } catch (e) { return res(null); }
+    rq.onupgradeneeded = () => { const d = rq.result; d.createObjectStore('sessions', {keyPath: 'id'}); d.createObjectStore('chunks', {keyPath: ['sid', 'i']}); d.createObjectStore('gps', {keyPath: ['sid', 'i']}); d.createObjectStore('marks', {keyPath: 'uid'}).createIndex('sid', 'sid'); };
+    rq.onsuccess = () => { DB.db = rq.result; res(DB.db); };
+    rq.onerror = () => res(null); rq.onblocked = () => res(null);
+  }); },
+  run(store, mode, fn) { return new Promise(res => {
+    if (!DB.db) return res(null);
+    try { const tx = DB.db.transaction(store, mode), q = fn(tx.objectStore(store)); tx.oncomplete = () => res(q ? q.result : null); tx.onerror = tx.onabort = () => res(null); } catch (e) { res(null); }
+  }); },
+  put: (s, v) => DB.run(s, 'readwrite', o => o.put(v)),
+  del: (s, k) => DB.run(s, 'readwrite', o => o.delete(k)),
+  all: s => DB.run(s, 'readonly', o => o.getAll()),
+  range: (s, id) => DB.run(s, 'readonly', o => o.getAll(IDBKeyRange.bound([id, 0], [id, Infinity]))),
+  marksOf: id => DB.run('marks', 'readonly', o => o.index('sid').getAll(id)),
+  get: (s, k) => DB.run(s, 'readonly', o => o.get(k)),
+  merge: (id, f, create) => DB.run('sessions', 'readwrite', o => { const g = o.get(id); g.onsuccess = () => { if (g.result || create) o.put(Object.assign({}, g.result || {}, f)); }; return null; }),
+  async drop(id) {
+    await DB.del('sessions', id);
+    await DB.run('chunks', 'readwrite', o => o.delete(IDBKeyRange.bound([id, 0], [id, Infinity])));
+    await DB.run('gps', 'readwrite', o => o.delete(IDBKeyRange.bound([id, 0], [id, Infinity])));
+    await DB.run('marks', 'readwrite', o => { const c = o.index('sid').openCursor(IDBKeyRange.only(id)); c.onsuccess = () => { const k = c.result; if (k) { k.delete(); k.continue(); } }; return null; });
+  }
+};
+
+/* ---------- motion sample store: columnar chunks ---------- */
+function newChunk() { const c = {n: 0, t: new Float64Array(CHK), d: new Float32Array(CHK * NC)}; S.chunks.push(c); return c; }
+function push(t, v) {
+  let c = S.chunks[S.chunks.length - 1];
+  if (!c || c.n === CHK) { if (c) saveChunk(S.chunks.length - 1); c = newChunk(); }
+  c.t[c.n] = t; c.d.set(v, c.n * NC); c.n++; S.n++;
+}
+const T = i => S.chunks[Math.floor(i / CHK)].t[i % CHK];
+const V = (i, k) => S.chunks[Math.floor(i / CHK)].d[(i % CHK) * NC + k];
+function lb(t) { let lo = 0, hi = S.n; while (lo < hi) { const m = (lo + hi) >> 1; if (T(m) < t) lo = m + 1; else hi = m; } return lo; }
+const lastT = () => S.n ? T(S.n - 1) : (S.sess ? S.sess.t0 : now());
+function nearest(t) { if (!S.n) return -1; let j = lb(t); if (j >= S.n) j = S.n - 1; else if (j > 0 && t - T(j - 1) < T(j) - t) j--; return Math.abs(T(j) - t) < 1000 ? j : -1; }
+
+const tmp = new Float32Array(NC);
+function ingest(t, a, g, w) {
+  if (S.n && t <= T(S.n - 1)) t = T(S.n - 1) + 0.01;
+  const dt = S.lastT ? Math.min(0.5, (t - S.lastT) / 1000) : 0;
+  S.lastT = t;
+  let av = NaN, ah = NaN, yr = NaN, tr = NaN;
+  if (g) {
+    if (!S.G) S.G = [g[0], g[1], g[2]];
+    else { const k = 1 - Math.exp(-dt / 1.5); for (let j = 0; j < 3; j++) S.G[j] += k * (g[j] - S.G[j]); }
+    const m = Math.hypot(S.G[0], S.G[1], S.G[2]) || 1, u0 = S.G[0] / m, u1 = S.G[1] / m, u2 = S.G[2] / m;
+    const l0 = g[0] - S.G[0], l1 = g[1] - S.G[1], l2 = g[2] - S.G[2];
+    av = l0 * u0 + l1 * u1 + l2 * u2;
+    ah = Math.hypot(l0 - av * u0, l1 - av * u1, l2 - av * u2);
+    if (w) { const w0 = w[1], w1 = w[2], w2 = w[0]; yr = w0 * u0 + w1 * u1 + w2 * u2; tr = Math.hypot(w0 - yr * u0, w1 - yr * u1, w2 - yr * u2); }
+  }
+  for (let j = 0; j < 3; j++) { tmp[j] = a ? a[j] : NaN; tmp[3 + j] = g ? g[j] : NaN; tmp[6 + j] = w ? w[j] : NaN; tmp[9 + j] = S.ori[j]; }
+  tmp[12] = av; tmp[13] = ah; tmp[14] = yr; tmp[15] = tr;
+  push(t, tmp);
+}
+
+/* ---------- live sensors ---------- */
+function onMotion(e) {
+  const a = e.acceleration, g = e.accelerationIncludingGravity, w = e.rotationRate;
+  const A = a && fin(a.x) ? [a.x, a.y, a.z] : null, G = g && fin(g.x) ? [g.x, g.y, g.z] : null, R = w && fin(w.alpha) ? [w.alpha, w.beta, w.gamma] : null;
+  if (A || G || R) ingest(now(), A, G, R);
+}
+function onOri(e) { if (e.alpha == null && e.beta == null && e.gamma == null) return; S.ori = [fin(e.alpha) ? e.alpha : NaN, fin(e.beta) ? e.beta : NaN, fin(e.gamma) ? e.gamma : NaN]; }
+function onPos(p) {
+  const c = p.coords, tn = now();
+  let t = fin(p.timestamp) ? p.timestamp - (Date.now() - tn) : tn;
+  if (Math.abs(t - tn) > 30000) t = tn;
+  S.gpsErr = '';
+  addFix({t, lat: c.latitude, lon: c.longitude, acc: fin(c.accuracy) ? c.accuracy : null, alt: fin(c.altitude) ? c.altitude : null, spd: fin(c.speed) && c.speed >= 0 ? c.speed : null, hdg: fin(c.heading) && c.heading >= 0 ? c.heading : null});
+}
+function onPosErr(e) {
+  S.gpsErr = e.code === 1 ? 'Location refused' : e.code === 3 ? 'Waiting for GPS' : 'GPS unavailable';
+  if (e.code === 1) note('Location access was refused, so breakers cannot be placed on the map. Allow location for this site in the browser settings, then start again.');
+}
+function addFix(f) {
+  const F = S.fixes, L = F[F.length - 1];
+  if (L && f.t <= L.t) return;
+  if (L) {
+    const d = hav(L.lat, L.lon, f.lat, f.lon), dt = (f.t - L.t) / 1000;
+    if (f.spd == null) f.spd = dt > 0.3 ? d / dt : L.spd;
+    if (f.hdg == null || f.spd < 0.8) f.hdg = d > 2.5 && f.spd >= 0.8 ? brg(L.lat, L.lon, f.lat, f.lon) : L.hdg;
+    if (f.spd >= 0.8 && (f.acc == null || f.acc < 30)) S.dist += d;
+  }
+  F.push(f);
+  if (S.persist && F.length % 60 === 0) saveGps(F.length / 60 - 1);
+  S.mapDirty = true;
+}
+function posAt(t) {
+  const F = S.fixes; if (!F.length) return null;
+  let i = F.length - 1;
+  while (i > 0 && F[i].t > t) i--;
+  const a = F[i], b = F[i + 1];
+  if (a.t > t) return {lat: a.lat, lon: a.lon, spd: a.spd, hdg: a.hdg, acc: a.acc, age: a.t - t};
+  if (b) { const k = (t - a.t) / (b.t - a.t); return {lat: a.lat + k * (b.lat - a.lat), lon: a.lon + k * (b.lon - a.lon), spd: fin(a.spd) && fin(b.spd) ? a.spd + k * (b.spd - a.spd) : a.spd, hdg: k < 0.5 ? a.hdg : b.hdg, acc: Math.max(a.acc || 0, b.acc || 0) || null, age: 0}; }
+  const dt = Math.min(3, (t - a.t) / 1000);
+  if (fin(a.spd) && a.spd > 0.5 && fin(a.hdg)) { const d = a.spd * dt, h = rad(a.hdg); return {lat: a.lat + d * Math.cos(h) / 111320, lon: a.lon + d * Math.sin(h) / (111320 * Math.cos(rad(a.lat))), spd: a.spd, hdg: a.hdg, acc: a.acc, age: t - a.t}; }
+  return {lat: a.lat, lon: a.lon, spd: a.spd, hdg: a.hdg, acc: a.acc, age: t - a.t};
+}
+
+/* ---------- speed breaker tags ---------- */
+function mark(src, t) {
+  if (S.mode !== 'live' && S.mode !== 'demo') return;
+  t = t || now();
+  const p = posAt(t), id = S.marks.length ? S.marks[S.marks.length - 1].id + 1 : 1;
+  const m = {uid: S.sess.id + '#' + id, id, sid: S.sess.id, t, src, pending: true, refined: false, plat: p ? p.lat : null, plon: p ? p.lon : null, lat: p ? p.lat : null, lon: p ? p.lon : null, spd: p ? p.spd : null, hdg: p ? p.hdg : null, acc: p ? p.acc : null, gpsAge: p ? Math.round(p.age) : null, peak: null, tb: null, lag: null, shift: null, win: null};
+  S.marks.push(m);
+  const quiet = S.demo && S.demo.pre;
+  if (!quiet) { flash(); if (src !== 'demo') buzz(); toast(`Breaker ${id} tagged${p ? '' : ', waiting for GPS'}`); }
+  renderMarks(); S.mapDirty = true; S.dirty = true;
+}
+function finishMark(m) {
+  if (!m.pending) return;
+  m.pending = false;
+  const i0 = lb(m.t - PRE), i1 = lb(m.t + POST);
+  let pk = 0, ip = -1;
+  for (let i = i0; i < i1; i++) { const v = Math.abs(V(i, CI.av)); if (v > pk) { pk = v; ip = i; } }
+  m.peak = pk ? pk : null;
+  if (pk >= BUMP_MIN && ip >= 0) {
+    const tp = T(ip);
+    let tb = tp;
+    for (let i = lb(tp - 1000); i <= ip; i++) if (Math.abs(V(i, CI.av)) >= 0.6 * pk) { tb = T(i); break; }
+    const p = posAt(tb);
+    if (p) { m.lat = p.lat; m.lon = p.lon; if (fin(p.spd)) m.spd = p.spd; if (fin(p.hdg)) m.hdg = p.hdg; m.shift = fin(m.plat) ? hav(m.plat, m.plon, p.lat, p.lon) : null; }
+    m.tb = tb; m.lag = (m.t - tb) / 1000; m.refined = true;
+  }
+  const w = {t_ms: []}; WK.forEach(k => { w[k] = []; });
+  for (let i = i0; i < i1; i++) { w.t_ms.push(Math.round(T(i) - m.t)); for (const k of WK) { const v = V(i, CI[k]); w[k].push(v === v ? Math.round(v * 1000) / 1000 : null); } }
+  m.win = w;
+  saveMark(m); renderMarks(); S.mapDirty = true; S.dirty = true;
+}
+function flash() { const b = $('#bMark'), f = $('#flash'); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 220); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
+function buzz() {
+  if (!S.sound) return;
+  try { if (navigator.vibrate) navigator.vibrate(70); } catch (e) {}
+  if (!AC) return;
+  try { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime; o.type = 'square'; o.frequency.value = 988; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + 0.15); } catch (e) {}
+}
+function initAudio() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.resume) AC.resume(); } catch (e) { AC = null; } }
+function dropMark(m) {
+  S.marks = S.marks.filter(x => x !== m);
+  if (S.sess && S.sess.mode === 'live' && DB.db) { const id = S.sess.id, done = S.mode === 'review'; DB.del('marks', m.uid); saveSess(true).then(() => { if (done) ghQueue(id, false, true); }); }
+  renderMarks(); S.mapDirty = true; S.dirty = true;
+}
+function undo() { const m = S.marks[S.marks.length - 1]; if (!m) return toast('Nothing to undo'); dropMark(m); toast(`Breaker ${m.id} removed`); }
+
+/* ---------- drive control ---------- */
+function reset() {
+  Object.assign(S, {chunks: [], n: 0, fixes: [], marks: [], dist: 0, G: null, lastT: 0, ori: [NaN, NaN, NaN], crossF: null, hz: 0, hzN: 0, hzT: now(), follow: true, gpsErr: '', demo: null, persist: false});
+  charts.forEach(c => { c.scale = c.cfg.min || 1; c.shr = 0; });
+  S.dirty = S.mapDirty = true;
+}
+function begin(mode) {
+  reset();
+  S.mode = mode; S.persist = mode === 'live' && !!DB.db;
+  S.sess = {id: (mode === 'demo' ? 'DEMO-' : '') + stamp(Date.now()) + '-' + Math.random().toString(36).slice(2, 6), mode, startedAt: Date.now(), t0: now(), endedAt: null, ua: navigator.userAgent, gaps: []};
+  saveSess(); setUI(); renderMarks();
+}
+async function startLive() {
+  if (S.mode === 'live' || S.mode === 'demo') return;
+  const ps = [];
+  try { if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function') ps.push(DeviceMotionEvent.requestPermission()); } catch (e) {}
+  try { if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') ps.push(DeviceOrientationEvent.requestPermission()); } catch (e) {}
+  initAudio();
+  let res = [];
+  try { res = await Promise.all(ps); } catch (e) { res = ['denied']; }
+  if (S.mode === 'live' || S.mode === 'demo') return;
+  begin('live'); note('');
+  const denied = res.indexOf('denied') >= 0;
+  window.addEventListener('devicemotion', onMotion);
+  window.addEventListener('deviceorientation', onOri);
+  if ('geolocation' in navigator) S.watch = navigator.geolocation.watchPosition(onPos, onPosErr, {enableHighAccuracy: true, maximumAge: 0, timeout: 20000});
+  else S.gpsErr = 'No GPS in this browser';
+  wake();
+  saveSess().then(loadHistory);
+  setTimeout(() => {
+    if (S.mode !== 'live' || S.n > 0) return;
+    note(denied ? 'Motion access was refused, so only GPS is being recorded. On iPhone, close this tab, open the page again and tap Allow. In Chrome, allow Motion sensors in this site’s settings.' : 'No motion data is arriving. This browser or device may not expose motion sensors. GPS tagging still works.');
+  }, 3500);
+}
+function stop() {
+  const was = S.mode;
+  if (was !== 'live' && was !== 'demo') return;
+  if (was === 'live') {
+    window.removeEventListener('devicemotion', onMotion);
+    window.removeEventListener('deviceorientation', onOri);
+    if (S.watch != null) { try { navigator.geolocation.clearWatch(S.watch); } catch (e) {} S.watch = null; }
+    unwake();
+  }
+  S.demo = null;
+  S.marks.forEach(finishMark);
+  S.sess.endedAt = Date.now();
+  if (S.persist) { const id = S.sess.id; saveChunk(S.chunks.length - 1); saveGps(); saveSess(true).then(() => ghQueue(id)).then(loadHistory); }
+  S.persist = false;
+  S.mode = 'review'; S.follow = false; S.viewEnd = lastT(); S.dirty = true;
+  setUI(); renderMeta(); toast(was === 'live' ? 'Drive saved' : 'Demo stopped');
+}
+async function wake() { if (!('wakeLock' in navigator)) return; try { S.wl = await navigator.wakeLock.request('screen'); S.wl.addEventListener('release', () => { S.wl = null; }); } catch (e) { S.wl = null; } }
+function unwake() { try { if (S.wl) S.wl.release(); } catch (e) {} S.wl = null; }
+
+/* ---------- persistence of the live drive ---------- */
+function saveChunk(i) { if (!S.persist) return; const c = S.chunks[i]; if (!c || !c.n) return; DB.put('chunks', {sid: S.sess.id, i, n: c.n, t: c.t.slice(0, c.n), d: c.d.slice(0, c.n * NC)}); }
+function saveGps(b) { if (!S.persist || !S.fixes.length) return; if (b == null) b = Math.floor((S.fixes.length - 1) / 60); DB.put('gps', {sid: S.sess.id, i: b, f: S.fixes.slice(b * 60, b * 60 + 60)}); }
+function saveSess(force) { const s = S.sess; if (!s || !DB.db || s.mode !== 'live' || !(S.persist || force)) return Promise.resolve(); return DB.merge(s.id, Object.assign({}, s, {n: S.n, fixes: S.fixes.length, dist: S.dist, marks: S.marks.length, t1: lastT()}), true); }
+function saveMark(m) { if (!S.sess || S.sess.mode !== 'live' || !DB.db) return; DB.put('marks', Object.assign({}, m)); saveSess(true); }
+
+/* ---------- simulated drive for previews ---------- */
+const LAT0 = 28.6129, LON0 = 77.2295, MLAT = 111320, MLON = 111320 * Math.cos(rad(LAT0));
+function demoMake() {
+  let P = [[0, 0], [380, 0], [380, 300], [120, 300], [120, 560], [-160, 560], [-160, 240], [0, 240]];
+  for (let k = 0; k < 3; k++) { const Q = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; Q.push([0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]], [0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]]); } P = Q; }
+  const L = [0]; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; L.push(L[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+  const tot = L[P.length], bumps = [0.06, 0.2, 0.33, 0.47, 0.61, 0.75, 0.88].map(f => f * tot);
+  return {P, L, tot, bumps, s: bumps[0] - 120, v: 8.6, h: null, yr: 0, n1: 0, roll: 0, imp: [], press: [], t: 0, fixT: 0, gx: 0, gy: 0, th: rad(16), pre: false};
+}
+function dXY(D, s) { s = ((s % D.tot) + D.tot) % D.tot; let lo = 0, hi = D.P.length; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (D.L[m] <= s) lo = m; else hi = m; } const a = D.P[lo], b = D.P[(lo + 1) % D.P.length], f = (s - D.L[lo]) / ((D.L[lo + 1] - D.L[lo]) || 1); return [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])]; }
+function dHdg(D, s) { const a = dXY(D, s - 4), b = dXY(D, s + 4); return (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI + 360) % 360; }
+function crossed(a, b, p, tot) { const A = ((a % tot) + tot) % tot, B = A + (b - a); return (p > A && p <= B) || (p + tot > A && p + tot <= B); }
+function demoStep(D, t) {
+  const dt = 1 / 60, s = D.s;
+  let vt = 9.4;
+  for (const b of D.bumps) { let d = ((b - s) % D.tot + D.tot) % D.tot; if (d > D.tot - 10) d -= D.tot; if (d >= 0 && d < 75) vt = Math.min(vt, 3.4 + d / 75 * 6); else if (d < 0) vt = Math.min(vt, 3.6); }
+  if (Math.abs(adiff(dHdg(D, s + 22), dHdg(D, s))) > 25) vt = Math.min(vt, 5.8);
+  const al = Math.max(-2.4, Math.min(1.5, (vt - D.v) / 1.3)) + gauss() * 0.05;
+  D.v = Math.max(0.5, D.v + al * dt); D.s += D.v * dt;
+  const h = dHdg(D, D.s); if (D.h == null) D.h = h;
+  D.yr = 0.85 * D.yr + 0.15 * (adiff(h, D.h) / dt); D.h = h;
+  const alat = -D.v * rad(D.yr), kmh = D.v * 3.6;
+  for (const b of D.bumps) for (const [off, k, sg] of [[0, 1, 1], [2.6, 0.78, -1]]) {
+    if (crossed(s, D.s, (b + off) % D.tot, D.tot)) { D.imp.push({t, A: (2.3 + 0.2 * kmh) * k * (0.85 + Math.random() * 0.3), P: (8 + 0.75 * kmh) * k, sg}); if (!off) D.press.push(t + 450 + Math.random() * 700); }
+  }
+  D.n1 = 0.82 * D.n1 + gauss() * 0.22 * (0.4 + D.v / 9);
+  D.roll = 0.9 * D.roll + gauss() * 0.5;
+  let av = D.n1, pr = gauss() * 0.9 + D.n1 * 1.5;
+  for (const q of D.imp) { const u = (t - q.t) / 1000; if (u < 0 || u > 1.6) continue; const e = Math.exp(-u / 0.24) * Math.sin(2 * Math.PI * 2.1 * u); av += q.A * e; pr += q.sg * q.P * e; }
+  if (D.imp.length && t - D.imp[0].t > 1700) D.imp.shift();
+  const c = Math.cos(D.th), sn = Math.sin(D.th), P3 = (F, Lf, U) => [-Lf, F * sn + U * c, U * sn - F * c];
+  const lin = P3(al, alat, av), gr = P3(0, 0, 9.81), w = P3(D.roll, pr, -D.yr);
+  const A = [lin[0] + gauss() * 0.04, lin[1] + gauss() * 0.04, lin[2] + gauss() * 0.04];
+  S.ori = [(372 - D.h) % 360, 74 + pr * 0.03 + gauss() * 0.2, D.roll * 0.3 + gauss() * 0.2];
+  ingest(t, A, [A[0] + gr[0], A[1] + gr[1], A[2] + gr[2]], [w[2], w[0], w[1]]);
+  if (t - D.fixT >= 1000) {
+    D.fixT = t; const p = dXY(D, D.s); D.gx = 0.85 * D.gx + gauss() * 0.9; D.gy = 0.85 * D.gy + gauss() * 0.9;
+    addFix({t, lat: LAT0 + (p[1] + D.gy) / MLAT, lon: LON0 + (p[0] + D.gx) / MLON, acc: Math.round(35 + Math.random() * 30) / 10, alt: 216, spd: Math.max(0, D.v + gauss() * 0.12), hdg: D.h});
+  }
+  while (D.press.length && D.press[0] <= t) mark('demo', D.press.shift());
+}
+function runDemo() { const D = S.demo; if (!D) return; const tn = now(); if (tn - D.t > 5000) D.t = tn - 5000; while (D.t + 1000 / 60 <= tn) { D.t += 1000 / 60; demoStep(D, D.t); } }
+function startDemo(pre) {
+  if (S.mode === 'live') return;
+  if (S.mode === 'demo') stop();
+  initAudio(); begin('demo');
+  const D = S.demo = demoMake(), tn = now();
+  D.t = tn - (pre || 0); D.fixT = D.t - 1000; S.sess.t0 = D.t; S.sess.startedAt = Date.now() - (pre || 0);
+  if (pre) { D.pre = true; while (D.t + 1000 / 60 <= tn) { D.t += 1000 / 60; demoStep(D, D.t); } D.pre = false; }
+  setUI();
+}
+
+/* ---------- charts ---------- */
+const COL = {};
+function readCols() { const p = document.createElement('i'); p.style.display = 'none'; document.body.appendChild(p); for (const k of ['ink', 'ink2', 'grid', 'axis', 's1', 's2', 's3', 'quiet', 'markl', 'yel', 'panel']) { p.style.color = `var(--${k})`; COL[k] = getComputedStyle(p).color; } p.remove(); S.dirty = S.mapDirty = true; }
+const CFG = [
+  {id: 'bump', keys: ['av', 'ah'], names: ['Vertical', 'Horizontal'], cols: ['ink', 'quiet'], dec: 2, min: 2, tags: true},
+  {id: 'lin', keys: ['ax', 'ay', 'az'], names: ['x', 'y', 'z'], cols: ['s1', 's2', 's3'], dec: 2, min: 1},
+  {id: 'grav', keys: ['gx', 'gy', 'gz'], names: ['x', 'y', 'z'], cols: ['s1', 's2', 's3'], dec: 2, min: 10},
+  {id: 'rot', keys: ['rb', 'rg', 'ra'], names: ['x (β)', 'y (γ)', 'z (α)'], cols: ['s1', 's2', 's3'], dec: 1, min: 10},
+  {id: 'ori', keys: ['ob', 'og', 'oa'], names: ['β front-back', 'γ left-right', 'α compass'], cols: ['s1', 's2', 's3'], dec: 0, fixed: [-180, 360], ticks: [-180, 0, 180, 360]},
+  {id: 'body', keys: ['tr', 'yr'], names: ['Pitch and roll', 'Turning'], cols: ['ink', 'quiet'], dec: 1, min: 10},
+  {id: 'spd', src: 'g', names: ['Speed'], cols: ['ink'], dec: 0, min: 20, pos: true}
+];
+const charts = CFG.map(cfg => {
+  const cv = $('#c-' + cfg.id), lg = $('#lg-' + cfg.id);
+  lg.innerHTML = cfg.names.map((n, i) => `<span class="k"><i style="background:var(--${cfg.cols[i]})"></i>${n} <b class="num">–</b></span>`).join('');
+  return {cfg, cv, ctx: cv.getContext('2d'), W: 0, H: 0, dpr: 1, vis: true, scale: cfg.min || 1, shr: 0, ks: (cfg.keys || []).map(k => CI[k]), vals: Array.from(lg.querySelectorAll('b')), padT: cfg.tags ? 34 : 10};
+});
+const MAP = {cv: $('#c-map'), W: 0, H: 0, dpr: 1, vis: true};
+MAP.ctx = MAP.cv.getContext('2d');
+const NICE = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+function nice(v) { const e = 10 ** Math.floor(Math.log10(v)), f = v / e; for (const n of NICE) if (f <= n + 1e-9) return n * e; return 10 * e; }
+const tick = v => (v < 0 ? '−' : '') + (Number.isInteger(v) ? Math.abs(v) : Math.abs(v).toFixed(1));
+const isRec = () => S.mode === 'live' || S.mode === 'demo';
+function viewEnd() { return S.follow ? (isRec() ? now() : lastT()) : S.viewEnd; }
+const crossT = () => viewEnd() - S.win + S.crossF * S.win;
+function rr(c, x, y, w, h, q) { c.beginPath(); c.moveTo(x + q, y); c.arcTo(x + w, y, x + w, y + h, q); c.arcTo(x + w, y + h, x, y + h, q); c.arcTo(x, y + h, x, y, q); c.arcTo(x, y, x + w, y, q); c.closePath(); }
+function emptyMsg(ch) {
+  const id = ch.cfg.id;
+  if (S.mode === 'idle') return EMBED ? 'Starting the demo…' : 'Press Start recording';
+  if (ch.cfg.src === 'g') return S.gpsErr || (S.mode === 'live' ? 'Waiting for GPS…' : 'No GPS in this window');
+  if (!S.n) return S.mode === 'live' ? 'Waiting for motion data…' : 'No motion data';
+  if (id === 'lin') return 'This device gives no separate linear acceleration';
+  if (id === 'ori') return 'No orientation data';
+  return 'No data in this window';
+}
+function drawSeries(ctx, k, ts, te, X, Y) {
+  const i0 = Math.max(0, lb(ts) - 1), i1 = Math.min(S.n, lb(te) + 1);
+  let pc = null, fv = 0, mn = 0, mx = 0, lv = 0, pen = false, pt = -1e15, cnt = 0;
+  const flush = () => { if (pc === null) return; const x = pc + 0.5; if (!pen) { ctx.moveTo(x, Y(fv)); pen = true; } else ctx.lineTo(x, Y(fv)); if (mn !== mx) { ctx.lineTo(x, Y(mn)); ctx.lineTo(x, Y(mx)); } ctx.lineTo(x, Y(lv)); pc = null; };
+  ctx.beginPath();
+  for (let i = i0; i < i1; i++) {
+    const t = T(i), v = V(i, k);
+    if (v !== v) { flush(); pen = false; continue; }
+    if (t - pt > 600) { flush(); pen = false; }
+    pt = t; cnt++;
+    const c = Math.floor(X(t));
+    if (c !== pc) { flush(); pc = c; fv = mn = mx = lv = v; } else { if (v < mn) mn = v; if (v > mx) mx = v; lv = v; }
+  }
+  flush(); ctx.stroke();
+  return cnt;
+}
+function drawChart(ch) {
+  const {ctx, cfg, W, H} = ch; if (!W || !H) return;
+  ctx.setTransform(ch.dpr, 0, 0, ch.dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const x0 = PADL, x1 = W - PADR, y0 = ch.padT, y1 = H - PADB, pw = x1 - x0, ph = y1 - y0;
+  const te = viewEnd(), ts = te - S.win, X = t => x0 + (t - ts) / S.win * pw;
+  let lo, hi;
+  if (cfg.fixed) { lo = cfg.fixed[0]; hi = cfg.fixed[1]; }
+  else {
+    let mx = 0;
+    if (cfg.src === 'g') { for (const f of S.fixes) if (f.t >= ts - 2000 && f.t <= te && fin(f.spd)) mx = Math.max(mx, f.spd * 3.6); }
+    else { const i0 = lb(ts), i1 = lb(te + 1); for (let i = i0; i < i1; i++) for (const k of ch.ks) { const v = Math.abs(V(i, k)); if (v > mx) mx = v; } }
+    const tg = nice(Math.max(cfg.min, mx * 1.08)), pn = performance.now();
+    if (tg > ch.scale) { ch.scale = tg; ch.shr = 0; }
+    else if (tg < ch.scale) { if (!ch.shr) ch.shr = pn; else if (pn - ch.shr > 2500 || !isRec()) { ch.scale = tg; ch.shr = 0; } }
+    else ch.shr = 0;
+    hi = ch.scale; lo = cfg.pos ? 0 : -ch.scale;
+  }
+  const Y = v => y1 - (v - lo) / (hi - lo) * ph;
+  ctx.lineWidth = 1; ctx.font = '13px Overpass, system-ui, sans-serif'; ctx.fillStyle = COL.ink2;
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  const yt = cfg.ticks || (cfg.pos ? [0, hi / 2, hi] : [lo, lo / 2, 0, hi / 2, hi]);
+  for (const v of yt) { const y = Math.round(Y(v)) + 0.5; ctx.strokeStyle = v === 0 ? COL.axis : COL.grid; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); if (cfg.ticks || v === lo || v === hi || v === 0) ctx.fillText(tick(v), x0 - 7, y); }
+  const live = S.follow && isRec(), step = S.win <= 10000 ? 2000 : S.win <= 20000 ? 5000 : 10000, base = live ? te : (S.sess ? S.sess.t0 : ts);
+  ctx.textBaseline = 'top';
+  for (let k = Math.ceil((ts - base) / step); k <= Math.floor((te - base) / step); k++) {
+    const t = base + k * step, x = Math.round(X(t)) + 0.5;
+    if (!live && k < 0) continue;
+    ctx.strokeStyle = COL.grid; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke();
+    if (W < 520 && k % 2) continue;
+    const s = live ? (k === 0 ? 'now' : tick(k * step / 1000) + ' s') : dur(k * step);
+    ctx.textAlign = x > x1 - 18 ? 'right' : x < x0 + 18 ? 'left' : 'center';
+    ctx.fillText(s, ctx.textAlign === 'right' ? x1 : ctx.textAlign === 'left' ? x0 : x, y1 + 6);
+  }
+  for (const m of S.marks) {
+    if (m.t < ts - 1200 || m.t > te + 200) continue;
+    const x = Math.round(X(m.t)) + 0.5; if (x < x0 || x > x1) continue;
+    ctx.globalAlpha = m.pending ? 0.5 : 1; ctx.strokeStyle = COL.markl; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, cfg.tags ? 6 : y0); ctx.lineTo(x, y1); ctx.stroke();
+    if (cfg.tags) {
+      let xl = x;
+      if (m.refined && m.tb != null) { const xb = Math.max(x0, X(m.tb)); xl = Math.min(xb, x); ctx.fillStyle = COL.yel; ctx.fillRect(xl, 14, Math.abs(x - xb), 6); ctx.beginPath(); ctx.arc(xb, 17, 5, 0, 7); ctx.fill(); ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5; ctx.stroke(); xl -= 5; }
+      ctx.font = '800 13px Overpass, system-ui, sans-serif'; const s = String(m.id), w = Math.max(24, ctx.measureText(s).width + 12);
+      let lx = x + 5; if (lx + w > x1) lx = xl - 5 - w;
+      ctx.fillStyle = COL.yel; rr(ctx, lx, 5, w, 22, 5); ctx.fill(); ctx.fillStyle = '#111'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, lx + w / 2, 16.5);
+      ctx.font = '13px Overpass, system-ui, sans-serif';
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.save(); ctx.beginPath(); ctx.rect(x0, y0 - 1, pw, ph + 2); ctx.clip();
+  ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  let got = 0;
+  if (cfg.src === 'g') {
+    ctx.strokeStyle = COL[cfg.cols[0]]; ctx.beginPath(); let pen = false, pt = 0;
+    for (const f of S.fixes) { if (f.t < ts - 2000 || f.t > te + 2000 || !fin(f.spd)) continue; const x = X(f.t), y = Y(f.spd * 3.6); if (pen && f.t - pt < 5000) ctx.lineTo(x, y); else ctx.moveTo(x, y); pen = true; pt = f.t; got++; }
+    ctx.stroke();
+  } else for (let s = ch.ks.length - 1; s >= 0; s--) { ctx.strokeStyle = COL[cfg.cols[s]]; got += drawSeries(ctx, ch.ks[s], ts, te, X, Y); }
+  if (S.crossF != null) { const x = Math.round(x0 + S.crossF * pw) + 0.5; ctx.strokeStyle = COL.ink; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke(); }
+  ctx.restore();
+  if (!got) { ctx.fillStyle = COL.ink2; ctx.font = '14px Overpass, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(emptyMsg(ch), x0 + pw / 2, y0 + ph / 2); }
+}
+function updLegends() {
+  const t = S.crossF != null ? crossT() : viewEnd(), j = nearest(t);
+  for (const ch of charts) {
+    if (ch.cfg.src === 'g') { const p = S.fixes.length ? posAt(t) : null; ch.vals[0].textContent = p && p.age < 10000 && fin(p.spd) ? Math.round(p.spd * 3.6) : '–'; continue; }
+    ch.ks.forEach((k, s) => { ch.vals[s].textContent = fmt(j >= 0 ? V(j, k) : NaN, ch.cfg.dec); });
+  }
+}
+function drawMap() {
+  const o = MAP, ctx = o.ctx, W = o.W, H = o.H; if (!W || !H) return;
+  ctx.setTransform(o.dpr, 0, 0, o.dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const F = S.fixes, M = S.marks.filter(m => fin(m.lat));
+  ctx.font = '14px Overpass, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (!F.length && !M.length) { ctx.fillStyle = COL.ink2; ctx.fillText(S.mode === 'live' ? (S.gpsErr || 'Waiting for GPS…') : 'Your route appears here', W / 2, H / 2); $('#mapInfo').textContent = ''; return; }
+  const r0 = F.length ? F[F.length - 1] : M[0], kx = 111320 * Math.cos(rad(r0.lat)), ky = 111320;
+  const px = f => (f.lon - r0.lon) * kx, py = f => (f.lat - r0.lat) * ky;
+  let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+  for (const f of F) { const x = px(f), y = py(f); a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, y); d = Math.max(d, y); }
+  for (const m of M) { const x = px(m), y = py(m); a = Math.min(a, x - ALERT_M); b = Math.max(b, x + ALERT_M); c = Math.min(c, y - ALERT_M); d = Math.max(d, y + ALERT_M); }
+  const cx = (a + b) / 2, cy = (c + d) / 2, pad = 28, mh = H - 26;
+  const sc = Math.min((W - 2 * pad) / Math.max(240, b - a), (mh - 2 * pad) / Math.max(240, d - c));
+  const X = x => W / 2 + (x - cx) * sc, Y = y => mh / 2 - (y - cy) * sc;
+  for (const m of M) { ctx.beginPath(); ctx.arc(X(px(m)), Y(py(m)), ALERT_M * sc, 0, 7); ctx.globalAlpha = 0.17; ctx.fillStyle = COL.yel; ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = 1; ctx.strokeStyle = COL.markl; ctx.stroke(); }
+  if (F.length > 1) { ctx.beginPath(); F.forEach((f, i) => { const x = X(px(f)), y = Y(py(f)); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke(); }
+  ctx.font = '800 13px Overpass, system-ui, sans-serif';
+  for (const m of M) { const x = X(px(m)), y = Y(py(m)), s = String(m.id), w = ctx.measureText(s).width + 12; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fillStyle = COL.yel; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#111'; ctx.stroke(); ctx.fillStyle = '#111'; rr(ctx, x + 10, y - 25, w, 20, 4); ctx.fill(); ctx.fillStyle = '#ffc21a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, x + 10 + w / 2, y - 14.5); }
+  const tq = S.crossF != null ? crossT() : (isRec() && S.follow ? now() : (S.follow ? null : S.viewEnd));
+  const p = tq != null && F.length ? posAt(tq) : null;
+  if (p) { ctx.save(); ctx.translate(X(px(p)), Y(py(p))); ctx.rotate(rad(fin(p.hdg) ? p.hdg : 0)); ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(8, 8); ctx.lineTo(0, 4); ctx.lineTo(-8, 8); ctx.closePath(); ctx.fillStyle = COL.s1; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = COL.panel; ctx.stroke(); ctx.restore(); }
+  let L = 20; for (const v of [20, 50, 100, 200, 500, 1000, 2000, 5000]) if (v * sc <= W * 0.32) L = v;
+  const bx = 12, by = H - 10, bw = L * sc;
+  ctx.strokeStyle = COL.ink2; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(bx, by - 6); ctx.lineTo(bx, by); ctx.lineTo(bx + bw, by); ctx.lineTo(bx + bw, by - 6); ctx.stroke();
+  ctx.fillStyle = COL.ink2; ctx.font = '13px Overpass, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(L >= 1000 ? L / 1000 + ' km' : L + ' m', bx + bw + 8, by + 2);
+  ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText('N ↑', W - 10, 8);
+  $('#mapInfo').textContent = `${F.length} GPS fixes`;
+}
+
+/* ---------- page state ---------- */
+function setUI() {
+  const m = S.mode, rec = isRec(), pill = $('#pill');
+  pill.className = 'pill' + (m === 'live' ? ' rec' : m === 'demo' ? ' demo' : '');
+  pill.textContent = m === 'live' ? 'Recording' : m === 'demo' ? 'Simulated drive' : m === 'review' ? (S.sess && S.sess.mode === 'demo' ? 'Simulation stopped' : 'Stopped') : 'Ready';
+  $('#bStop').hidden = $('#bMark').hidden = $('#bUndo').hidden = !rec;
+  $('#bStart').hidden = rec || EMBED;
+  $('#bStart').textContent = m === 'review' ? 'Start new drive' : 'Start recording';
+  const bd = $('#bDemo'); bd.hidden = rec; bd.textContent = EMBED ? 'Restart demo' : 'Demo'; bd.className = EMBED ? 'go' : 'sm';
+  $('#tl').hidden = !S.n || (rec && S.follow);
+  $('#bLive').hidden = !(rec && !S.follow);
+  syncTl(); renderMeta(); S.dirty = S.mapDirty = true;
+}
+function syncTl() { if (!S.n) return; const a = T(0), b = lastT(), v = S.follow ? b : S.viewEnd; $('#tlr').value = Math.round((v - a) / ((b - a) || 1) * 1000); }
+function updStats() {
+  const tn = now(), rec = isRec();
+  if (tn - S.hzT >= 1000) { S.hz = Math.round((S.n - S.hzN) * 1000 / (tn - S.hzT)); S.hzN = S.n; S.hzT = tn; }
+  const t = S.crossF != null ? crossT() : viewEnd(), p = S.fixes.length ? posAt(t) : null, stale = !p || p.age > 10000, q = $('#vQ');
+  $('#vSpd').textContent = p && !stale && fin(p.spd) ? Math.round(p.spd * 3.6) : '–';
+  let qa;
+  if (!p) { $('#vAcc').textContent = '–'; qa = [S.mode === 'live' ? (S.gpsErr || 'Waiting') : 'No fix', S.mode === 'live' ? 'var(--warn)' : '#8a9097']; }
+  else if (stale && rec) { $('#vAcc').textContent = '–'; qa = ['Signal lost', 'var(--rec)']; }
+  else { $('#vAcc').textContent = fin(p.acc) ? '±' + Math.round(p.acc) + ' m' : '–'; qa = !fin(p.acc) ? ['Unknown', '#8a9097'] : p.acc <= 10 ? ['Good', 'var(--good)'] : p.acc <= 25 ? ['Fair', 'var(--warn)'] : ['Poor', 'var(--rec)']; }
+  q.textContent = qa[0]; q.style.setProperty('--q', qa[1]);
+  $('#vHdg').textContent = p && !stale && fin(p.hdg) ? Math.round(p.hdg) + '° ' + card(p.hdg) : '–';
+  const span = S.n > 1 ? (lastT() - T(0)) / 1000 : 0;
+  $('#vHz').textContent = rec ? (S.n ? S.hz : '–') : span > 1 ? Math.round(S.n / span) : '–';
+  $('#vDist').textContent = (S.dist / 1000).toFixed(2);
+  $('#clock').textContent = S.sess ? dur((rec ? tn : lastT()) - S.sess.t0) : '0:00';
+  updLegends();
+}
+function renderMeta() {
+  const s = S.sess, dl = $('#meta');
+  if (!s) { dl.innerHTML = '<div><dt>Status</dt><dd>Nothing recorded yet</dd></div><div><dt>Saved drives</dt><dd>Listed on the right</dd></div>'; return; }
+  const span = (lastT() - s.t0) / 1000, gaps = s.gaps || [], gs = gaps.reduce((x, g) => x + (g[1] - g[0]), 0) / 1000;
+  const rows = [
+    ['Started', new Date(s.startedAt).toLocaleString()],
+    ['Duration', dur(lastT() - s.t0)],
+    ['Motion samples', S.n.toLocaleString() + (span > 1 ? ` · ${Math.round(S.n / span)}/s` : '')],
+    ['GPS fixes', S.fixes.length.toLocaleString()],
+    ['Distance', (S.dist / 1000).toFixed(2) + ' km'],
+    ['Speed breakers', String(S.marks.length)],
+    ['Screen-off gaps', gaps.length ? `${gaps.length}, ${Math.round(gs)} s in total` : 'None'],
+    ['Stored', s.mode === 'demo' ? 'Simulated, not saved' : DB.db ? 'On this phone' : 'Not saved: export before closing'],
+    ['Screen kept on', S.mode === 'live' ? (S.wl ? 'Yes' : 'Not supported, keep it on yourself') : '–']
+  ];
+  dl.innerHTML = rows.map(x => `<div><dt>${x[0]}</dt><dd class="num">${esc(x[1])}</dd></div>`).join('');
+}
+function renderMarks() {
+  const ms = S.marks;
+  $('#mkEmpty').hidden = ms.length > 0; $('#mkT').hidden = !ms.length;
+  $('#vMarks').textContent = ms.length;
+  $('#mkb').innerHTML = ms.slice().reverse().map(m => {
+    const loc = fin(m.lat) ? `<a href="https://www.google.com/maps/search/?api=1&amp;query=${m.lat.toFixed(6)},${m.lon.toFixed(6)}" target="_blank" rel="noopener">${m.lat.toFixed(5)}, ${m.lon.toFixed(5)}</a>` : '<span class="mut">No GPS fix</span>';
+    const bump = m.pending ? '<span class="mut">Checking…</span>' : m.refined ? `${m.peak.toFixed(1)} m/s²` : '<span class="mut">No clear bump</span>';
+    const lag = m.refined && fin(m.lag) ? `${m.lag < 0 ? 'early ' : ''}${Math.abs(m.lag).toFixed(1)} s${fin(m.shift) ? ' · ' + Math.round(m.shift) + ' m' : ''}` : '–';
+    return `<tr><td data-l="Breaker"><span class="tag">${m.id}</span></td><td data-l="Time" class="num">${hms(m.t)}</td><td data-l="Position">${loc}</td><td data-l="Speed" class="num r">${fin(m.spd) ? Math.round(m.spd * 3.6) + ' km/h' : '–'}</td><td data-l="Bump peak" class="num r">${bump}</td><td data-l="Press lag" class="num r">${lag}</td><td data-l="" class="r"><div class="rowb"><button class="ghost" data-go="${m.id}">Show</button><button class="ghost" data-del="${m.id}">Delete</button></div></td></tr>`;
+  }).join('');
+}
+async function loadHistory() {
+  const list = (await DB.all('sessions')) || [], all = (await DB.all('marks')) || [];
+  list.sort((a, b) => b.startedAt - a.startedAt); S.hist = list;
+  const done = list.filter(s => s.gh === 'done').length, wait = list.filter(s => s.gh === 'pending').length;
+  $('#allSum').textContent = list.length ? `${all.length} speed breaker${all.length === 1 ? '' : 's'} from ${list.length} drive${list.length === 1 ? '' : 's'}.${ghReady() ? ` ${done} on GitHub${wait ? `, ${wait} waiting to upload` : ''}.` : ''}` : DB.db ? 'No drives saved yet. Recorded drives stay on this phone until you delete them.' : 'This browser is not letting the page store data, so export each drive before closing.';
+  $('#aCsv').disabled = $('#aJson').disabled = !all.length;
+  $('#hist').innerHTML = list.map(s => {
+    const cur = S.mode === 'live' && S.sess && S.sess.id === s.id, up = GHS.cur === s.id;
+    const gs = up ? 'Uploading to GitHub…' : s.gh === 'done' ? 'On GitHub' : s.gh === 'pending' ? 'Waiting to upload' : s.gh === 'error' ? 'Upload failed' : '';
+    const info = cur ? 'Recording now' : `${dur((s.t1 || s.t0) - s.t0)} · ${((s.dist || 0) / 1000).toFixed(1)} km · ${s.marks || 0} breaker${s.marks === 1 ? '' : 's'}${s.interrupted || !s.endedAt ? ' · interrupted' : ''}${gs ? ' · ' + gs : ''}`;
+    const btns = cur ? '' : `<div class="rowb"><button class="ghost" data-open="${esc(s.id)}">Open</button>${ghReady() && !up && s.gh !== 'done' && s.endedAt ? `<button class="ghost" data-up="${esc(s.id)}">Upload</button>` : ''}<button class="ghost" data-drop="${esc(s.id)}">Delete</button></div>`;
+    return `<li><div><b>${esc(new Date(s.startedAt).toLocaleString(undefined, {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}))}</b><span>${esc(info)}</span>${s.gh === 'error' && s.ghErr ? `<span class="bad">${esc(s.ghErr)}</span>` : ''}</div>${btns}</li>`;
+  }).join('');
+}
+async function loadDrive(id) {
+  const s = await DB.get('sessions', id); if (!s) return null;
+  const [ck, gp, mk] = await Promise.all([DB.range('chunks', id), DB.range('gps', id), DB.marksOf(id)]);
+  const chunks = (ck || []).sort((a, b) => a.i - b.i), fixes = [];
+  (gp || []).sort((a, b) => a.i - b.i).forEach(b => b.f.forEach(f => { if (!fixes.length || f.t > fixes[fixes.length - 1].t) fixes.push(f); }));
+  return {sess: s, chunks, n: chunks.reduce((x, c) => x + c.n, 0), fixes, marks: (mk || []).sort((a, b) => a.id - b.id), dist: s.dist || 0};
+}
+async function openDrive(id) {
+  if (isRec()) return toast('Stop the current drive first');
+  const D = await loadDrive(id); if (!D) return;
+  reset();
+  const s = D.sess, v = new Float32Array(NC);
+  S.sess = {id: s.id, mode: 'live', startedAt: s.startedAt, t0: s.t0, endedAt: s.endedAt, ua: s.ua, gaps: s.gaps || [], interrupted: !!s.interrupted};
+  D.chunks.forEach(c => { for (let k = 0; k < c.n; k++) { v.set(c.d.subarray(k * NC, k * NC + NC)); push(c.t[k], v); } });
+  S.fixes = D.fixes; S.dist = D.dist; S.marks = D.marks;
+  S.mode = 'review'; S.follow = false; S.viewEnd = lastT();
+  setUI(); renderMarks(); toast('Drive opened'); $('#heroPanel').scrollIntoView({behavior: 'smooth', block: 'center'});
+}
+function confirmTap(btn, fn) {
+  if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = btn.dataset.lbl; fn(); return; }
+  btn.dataset.lbl = btn.textContent; btn.dataset.armed = '1'; btn.textContent = 'Tap again';
+  setTimeout(() => { if (btn.isConnected && btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = btn.dataset.lbl; } }, 3000);
+}
+
+/* ---------- export ---------- */
+const MH = 'id,session,time_local,t_epoch_ms,lat,lon,press_lat,press_lon,press_lag_s,moved_m,peak_vertical_ms2,speed_kmh,heading_deg,gps_accuracy_m,refined,source\n';
+const mRow = m => [m.id, m.sid, iso(m.t), Math.round(m.t), fx(m.lat, 7), fx(m.lon, 7), fx(m.plat, 7), fx(m.plon, 7), fx(m.lag, 2), fx(m.shift, 1), fx(m.peak, 2), fin(m.spd) ? (m.spd * 3.6).toFixed(1) : '', fx(m.hdg, 0), fx(m.acc, 1), m.refined ? 1 : 0, m.src].join(',') + '\n';
+function traceFrom(D) {
+  const parts = ['t_epoch_ms,t_s,ax,ay,az,gx,gy,gz,rot_alpha_z,rot_beta_x,rot_gamma_y,ori_alpha,ori_beta,ori_gamma,a_vertical,a_horizontal,yaw_rate,pitch_roll_rate,lat,lon,gps_speed_kmh,gps_heading_deg,gps_accuracy_m,gps_age_ms,breaker_press,breaker_bump\n'];
+  const F = D.fixes, t0 = D.sess.t0, pr = D.marks.map(m => [m.t, m.id]).sort((a, b) => a[0] - b[0]), bu = D.marks.filter(m => m.tb != null).map(m => [m.tb, m.id]).sort((a, b) => a[0] - b[0]);
+  let j = -1, pi = 0, bi = 0, rows = [];
+  for (const c of D.chunks) for (let q = 0; q < c.n; q++) {
+    const t = c.t[q], o = q * NC;
+    while (j + 1 < F.length && F[j + 1].t <= t) j++;
+    let a = '', b = '';
+    while (pi < pr.length && pr[pi][0] <= t) a = pr[pi++][1];
+    while (bi < bu.length && bu[bi][0] <= t) b = bu[bi++][1];
+    let row = Math.round(t) + ',' + ((t - t0) / 1000).toFixed(3);
+    for (let k = 0; k < NC; k++) { const v = c.d[o + k]; row += ',' + (v === v ? v.toFixed(DEC[k]) : ''); }
+    const f = j >= 0 ? F[j] : null;
+    row += f ? `,${f.lat.toFixed(7)},${f.lon.toFixed(7)},${fin(f.spd) ? (f.spd * 3.6).toFixed(1) : ''},${fx(f.hdg, 0)},${fx(f.acc, 1)},${Math.round(t - f.t)}` : ',,,,,,';
+    rows.push(row + ',' + a + ',' + b + '\n');
+    if (rows.length === 4000) { parts.push(rows.join('')); rows = []; }
+  }
+  parts.push(rows.join(''));
+  return parts;
+}
+const lastOf = D => { const c = D.chunks[D.chunks.length - 1]; return c && c.n ? c.t[c.n - 1] : D.sess.t0; };
+const mOut = (m, win) => { const o = {uid: m.uid || m.sid + '#' + m.id, id: m.id, session: m.sid, time: iso(m.t), t_epoch_ms: Math.round(m.t), lat: r(m.lat, 7), lon: r(m.lon, 7), press_lat: r(m.plat, 7), press_lon: r(m.plon, 7), press_lag_s: r(m.lag, 2), moved_m: r(m.shift, 1), peak_vertical_ms2: r(m.peak, 2), speed_kmh: fin(m.spd) ? r(m.spd * 3.6, 1) : null, heading_deg: fin(m.hdg) ? Math.round(m.hdg) : null, gps_accuracy_m: r(m.acc, 1), refined: m.refined, source: m.src}; if (win && m.win) o.sensor_window = m.win; return o; };
+function driveJson(D) {
+  const s = D.sess, end = lastOf(D), span = (end - s.t0) / 1000;
+  return JSON.stringify({schema: 'speed-breaker-logger/drive@1', simulated: s.mode === 'demo',
+    drive: {id: s.id, started: iso(s.t0), ended: iso(end), duration_s: r(span, 1), interrupted: !!s.interrupted, motion_samples: D.n, motion_rate_hz: span > 1 ? Math.round(D.n / span) : null, gps_fixes: D.fixes.length, distance_m: Math.round(D.dist), device: s.ua, screen_off_gaps: (s.gaps || []).map(g => ({from: iso(g[0]), seconds: r((g[1] - g[0]) / 1000, 1)}))},
+    units: {acceleration: 'm/s2', rotation_rate: 'deg/s', orientation: 'deg', speed: 'km/h', sensor_window_t_ms: 'ms relative to the press'},
+    axes: 'Phone frame: x across the screen, y up the screen, z out of the glass. av/ah are vertical and horizontal acceleration with gravity removed; yr is turning rate and tr pitch-and-roll rate in the road frame.',
+    gps: D.fixes.map(f => ({t_epoch_ms: Math.round(f.t), lat: r(f.lat, 7), lon: r(f.lon, 7), accuracy_m: r(f.acc, 1), speed_kmh: fin(f.spd) ? r(f.spd * 3.6, 1) : null, heading_deg: fin(f.hdg) ? Math.round(f.hdg) : null})),
+    breakers: D.marks.map(m => mOut(m, true))});
+}
+function names(D) { const s = D.sess, id = s.id.replace(/^DEMO-/, ''), p = s.mode === 'demo' ? 'simulated_' : ''; return {m: `${p}speed-breakers_${id}.csv`, t: `${p}sensor-trace_${id}.csv`, j: `${p}drive_${id}.json`}; }
+async function save(name, parts, type) {
+  const blob = new Blob(parts, {type});
+  if (DL) {
+    try { await DL.save({filename: name, data: blob}); toast('Saved ' + name); }
+    catch (e) { const c = e && e.code; toast(c === 'declined' ? 'Download cancelled' : c === 'host_unavailable' ? 'This app cannot save files. Open the page in a browser.' : c === 'rate_limited' ? 'One moment, then try again' : 'Could not save the file here'); }
+    return;
+  }
+  if (EMBED) return toast('Downloads are blocked in this preview');
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 15000); toast('Downloaded ' + name);
+}
+const need = () => { if (!S.sess || (!S.n && !S.marks.length && !S.fixes.length)) { toast('Nothing recorded yet'); return false; } return true; };
+
+/* ---------- GitHub upload ---------- */
+const GHK = 'speed-breaker-logger.github', GHS = {busy: false, cur: null}, GH = {cfg: null};
+try { GH.cfg = EMBED ? null : JSON.parse(localStorage.getItem(GHK) || 'null'); } catch (e) { GH.cfg = null; }
+const ghReady = () => !EMBED && !!(GH.cfg && GH.cfg.token && GH.cfg.repo && GH.cfg.branch);
+function ghStore(c) { GH.cfg = c; try { if (c) localStorage.setItem(GHK, JSON.stringify(c)); else localStorage.removeItem(GHK); } catch (e) {} }
+const encPath = p => p.split('/').map(encodeURIComponent).join('/');
+function ghSay(msg, bad) { const m = $('#ghMsg'); m.textContent = msg || ''; m.classList.toggle('bad', !!bad); }
+function ghErr(e) {
+  if (e.plain) return e.message;
+  if (e.net) return 'Cannot reach GitHub right now. Uploads resume when the connection is back.';
+  if (e.status === 401) return 'GitHub rejected the token. Paste a new one and save again.';
+  if (e.status === 403) return /rate limit/i.test(e.message) ? 'GitHub’s rate limit was reached. Uploads resume shortly.' : 'The token cannot write to this repository. Give it Contents: Read and write.';
+  if (e.status === 404) return 'Repository not found, or the token has no access to it.';
+  return 'GitHub said: ' + e.message;
+}
+async function ghApi(c, path, o) {
+  o = o || {};
+  let res;
+  try { res = await fetch((c.api || 'https://api.github.com') + path, {method: o.method || 'GET', headers: Object.assign({Accept: o.raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', Authorization: 'Bearer ' + c.token}, o.body ? {'Content-Type': 'application/json'} : {}), body: o.body ? JSON.stringify(o.body) : undefined}); }
+  catch (e) { const x = new Error('offline'); x.net = true; throw x; }
+  if (res.ok) return o.raw ? res.text() : res.json();
+  let msg = ''; try { msg = (await res.json()).message || ''; } catch (e) {}
+  const x = new Error(msg || 'HTTP ' + res.status); x.status = res.status; throw x;
+}
+const b64 = blob => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(',')[1] || ''); f.onerror = () => no(f.error); f.readAsDataURL(blob); });
+async function gzip(parts) { if (typeof CompressionStream === 'undefined') return null; try { return await new Response(new Blob(parts).stream().pipeThrough(new CompressionStream('gzip'))).blob(); } catch (e) { return null; } }
+async function ghBlob(c, data) { const body = typeof data === 'string' ? {content: data, encoding: 'utf-8'} : {content: await b64(data), encoding: 'base64'}; return (await ghApi(c, `/repos/${c.repo}/git/blobs`, {method: 'POST', body})).sha; }
+async function ghCheck(c) {
+  const info = await ghApi(c, `/repos/${c.repo}`), br = c.branch || info.default_branch;
+  let empty = false;
+  try { await ghApi(c, `/repos/${c.repo}/git/ref/heads/${encPath(br)}?t=${Date.now()}`); }
+  catch (e) { if (e.status === 409) empty = true; else if (e.status === 404) { const x = new Error(`There is no branch called “${br}” in ${c.repo}.`); x.plain = true; throw x; } else throw e; }
+  if (!empty) await ghBlob(c, 'write check');
+  return {branch: br, empty, priv: !!info.private};
+}
+const ICOL = ['id', 'session', 'time', 't_epoch_ms', 'lat', 'lon', 'press_lat', 'press_lon', 'press_lag_s', 'moved_m', 'peak_vertical_ms2', 'speed_kmh', 'heading_deg', 'gps_accuracy_m', 'refined', 'source'];
+const csvItems = a => [MH].concat(a.map(o => ICOL.map(k => o[k] == null ? '' : typeof o[k] === 'boolean' ? (o[k] ? 1 : 0) : String(o[k]).replace(/[",\r\n]/g, ' ')).join(',') + '\n')).join('');
+function commitMsg(D) { const k = D.marks.length; return `Drive ${new Date(D.sess.startedAt).toLocaleString()}: ${k} speed breaker${k === 1 ? '' : 's'}, ${(D.dist / 1000).toFixed(1)} km${D.sess.interrupted ? ' (interrupted)' : ''}`; }
+async function ghPush(c, D) {
+  const base = `/repos/${c.repo}`, dir = c.folder ? c.folder + '/' : '', dd = `${dir}drives/${D.sess.id}/`, br = encPath(c.branch);
+  const files = [[dd + 'speed-breakers.csv', [MH].concat(D.marks.map(mRow)).join('')], [dd + 'drive.json', driveJson(D)]];
+  if (c.trace !== false && D.n) { const parts = traceFrom(D), z = await gzip(parts); files.push(z ? [dd + 'sensor-trace.csv.gz', z] : [dd + 'sensor-trace.csv', parts.join('')]); }
+  const mine = D.marks.map(m => mOut(m, false)), sha = {};
+  for (let n = 0; ; n++) {
+    let head;
+    try { head = (await ghApi(c, `${base}/git/ref/heads/${br}?t=${Date.now()}`)).object.sha; }
+    catch (e) { if (e.status === 409 && !n) { await ghApi(c, `${base}/contents/README.md`, {method: 'PUT', body: {message: 'Start speed breaker data', content: btoa('# Speed breaker data\n\nDrives and speed breakers uploaded by the Speed breaker logger.\n')}}); continue; } throw e; }
+    for (const f of files) if (!sha[f[0]]) sha[f[0]] = await ghBlob(c, f[1]);
+    const tree = (await ghApi(c, `${base}/git/commits/${head}`)).tree.sha;
+    let old = [];
+    try { old = JSON.parse(await ghApi(c, `${base}/contents/${encPath(dir + 'speed-breakers.json')}?ref=${head}`, {raw: true})).breakers || []; } catch (e) { if (e.status !== 404) throw e; }
+    const all = old.filter(b => b.session !== D.sess.id).concat(mine).sort((a, b) => a.t_epoch_ms - b.t_epoch_ms);
+    const entries = files.map(f => ({path: f[0], mode: '100644', type: 'blob', sha: sha[f[0]]}));
+    entries.push({path: dir + 'speed-breakers.json', mode: '100644', type: 'blob', sha: await ghBlob(c, JSON.stringify({schema: 'speed-breaker-logger/breakers@1', updated: iso(now()), alert_radius_m: ALERT_M, count: all.length, breakers: all}, null, 1))});
+    entries.push({path: dir + 'speed-breakers.csv', mode: '100644', type: 'blob', sha: await ghBlob(c, csvItems(all))});
+    const nt = await ghApi(c, `${base}/git/trees`, {method: 'POST', body: {base_tree: tree, tree: entries}});
+    const cm = await ghApi(c, `${base}/git/commits`, {method: 'POST', body: {message: commitMsg(D), tree: nt.sha, parents: [head]}});
+    try { await ghApi(c, `${base}/git/refs/heads/${br}`, {method: 'PATCH', body: {sha: cm.sha, force: false}}); return cm.sha; }
+    catch (e) { if (e.status === 422 && n < 4) continue; throw e; }
+  }
+}
+async function ghQueue(id, manual, changed) {
+  if (!ghReady() || !DB.db) return;
+  const s = await DB.get('sessions', id);
+  if (!s || s.mode !== 'live' || !s.endedAt) return;
+  if (manual || (GH.cfg.auto !== false && (!changed || s.gh))) { await DB.merge(id, {gh: 'pending', ghErr: null}); await loadHistory(); ghPump(); }
+}
+async function ghPump() {
+  if (GHS.busy || !ghReady() || isRec() || !DB.db) return;
+  const list = ((await DB.all('sessions')) || []).filter(s => s.mode === 'live' && s.gh === 'pending' && s.endedAt).sort((a, b) => a.startedAt - b.startedAt);
+  if (!list.length) return;
+  if (navigator.onLine === false) { ghSay(`${list.length} drive${list.length === 1 ? '' : 's'} waiting for a connection.`); return; }
+  GHS.busy = true;
+  try {
+    for (const s of list) {
+      if (isRec() || !ghReady()) break;
+      GHS.cur = s.id; await loadHistory();
+      ghSay(`Uploading the drive from ${new Date(s.startedAt).toLocaleString()}…`);
+      try {
+        const D = await loadDrive(s.id); if (!D) continue;
+        const sha = await ghPush(GH.cfg, D);
+        await DB.merge(s.id, {gh: 'done', ghAt: Date.now(), ghSha: sha, ghErr: null});
+        ghSay(`Last upload at ${hms(Date.now())}: ${D.marks.length} speed breaker${D.marks.length === 1 ? '' : 's'} to ${GH.cfg.repo}.`);
+        toast('Drive uploaded to GitHub');
+      } catch (e) {
+        const later = e.net || e.status >= 500 || e.status === 429 || (e.status === 403 && /rate limit/i.test(e.message));
+        if (!later) await DB.merge(s.id, {gh: 'error', ghErr: ghErr(e)});
+        ghSay(ghErr(e), !later);
+        if (later || [401, 403, 404].indexOf(e.status) >= 0) break;
+      }
+    }
+  } finally { GHS.busy = false; GHS.cur = null; loadHistory(); }
+}
+async function recover() {
+  for (const s of (await DB.all('sessions')) || []) {
+    if (s.mode !== 'live' || s.endedAt) continue;
+    const last = s.startedAt + Math.max(0, (s.t1 || s.t0) - s.t0);
+    if (Date.now() - last < 60000) continue;
+    await DB.merge(s.id, {endedAt: last, interrupted: true, gh: s.gh || (ghReady() && GH.cfg.auto !== false ? 'pending' : null)});
+  }
+}
+function ghRender() {
+  const c = GH.cfg || {};
+  $('#ghRepo').value = c.repo || ''; $('#ghBranch').value = c.branch || ''; $('#ghDir').value = c.folder != null ? c.folder : 'data';
+  $('#ghAuto').checked = c.auto !== false; $('#ghTrace').checked = c.trace !== false;
+  $('#ghTok').placeholder = c.token ? 'Saved. Paste a new one to replace' : 'github_pat_…';
+  $('#ghState').textContent = EMBED ? 'Hosted page only' : ghReady() ? 'On, ' + c.repo : 'Off';
+  $('#ghForget').hidden = !c.token; $('#ghAll').hidden = !ghReady();
+}
+
+/* ---------- events ---------- */
+$('#bStart').addEventListener('click', startLive);
+$('#bDemo').addEventListener('click', () => startDemo(26000));
+$('#bStop').addEventListener('click', stop);
+$('#bUndo').addEventListener('click', undo);
+let lastPd = 0;
+$('#bMark').addEventListener('pointerdown', e => { if (e.button > 0) return; lastPd = performance.now(); mark('button'); });
+$('#bMark').addEventListener('click', () => { if (performance.now() - lastPd < 3000) return; mark('button'); });
+window.addEventListener('keydown', e => {
+  if (!isRec() || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  const tg = e.target;
+  if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
+  const k = e.key;
+  if (tg && tg.tagName === 'BUTTON' && tg.id !== 'bMark' && (k === ' ' || k === 'Enter')) return;
+  if ([' ', 'Enter', 'b', 'B', 'PageDown', 'PageUp', 'ArrowRight', 'ArrowDown', 'AudioVolumeUp', 'MediaTrackNext', 'MediaPlayPause'].indexOf(k) >= 0) { e.preventDefault(); mark('key'); }
+  else if (k === 'u' || k === 'U') { e.preventDefault(); undo(); }
+});
+$('#seg').addEventListener('click', e => { const b = e.target.closest('button[data-w]'); if (!b) return; S.win = +b.dataset.w; for (const x of $('#seg').children) x.setAttribute('aria-pressed', String(x === b)); S.dirty = true; });
+$('#tlr').addEventListener('input', e => { if (!S.n) return; const a = T(0), b = lastT(); S.follow = false; S.viewEnd = a + (b - a) * (+e.target.value / 1000); $('#bLive').hidden = !isRec(); S.dirty = S.mapDirty = true; });
+$('#bLive').addEventListener('click', () => { S.follow = true; setUI(); });
+$('#snd').addEventListener('change', e => { S.sound = e.target.checked; });
+$('#mkb').addEventListener('click', e => {
+  const g = e.target.closest('[data-go]'), d = e.target.closest('[data-del]');
+  if (g) { const m = S.marks.find(x => x.id === +g.dataset.go); if (!m) return; S.follow = false; S.viewEnd = m.t + S.win * 0.3; setUI(); $('#heroPanel').scrollIntoView({behavior: 'smooth', block: 'center'}); }
+  if (d) confirmTap(d, () => { const m = S.marks.find(x => x.id === +d.dataset.del); if (m) { dropMark(m); toast(`Breaker ${m.id} deleted`); } });
+});
+$('#hist').addEventListener('click', e => {
+  const o = e.target.closest('[data-open]'), d = e.target.closest('[data-drop]'), u = e.target.closest('[data-up]');
+  if (o) openDrive(o.dataset.open);
+  if (u) ghQueue(u.dataset.up, true);
+  if (d) confirmTap(d, async () => { await DB.drop(d.dataset.drop); await loadHistory(); toast('Drive deleted from this phone'); });
+});
+$('#xMarks').addEventListener('click', () => { if (need()) save(names(S).m, [MH].concat(S.marks.map(mRow)), 'text/csv'); });
+$('#xTrace').addEventListener('click', () => { if (need()) save(names(S).t, traceFrom(S), 'text/csv'); });
+$('#xJson').addEventListener('click', () => { if (need()) save(names(S).j, [driveJson(S)], 'application/json'); });
+$('#xShare').addEventListener('click', async () => {
+  if (!need()) return;
+  const n = names(S), files = [new File([MH].concat(S.marks.map(mRow)), n.m, {type: 'text/csv'}), new File(traceFrom(S), n.t, {type: 'text/csv'}), new File([driveJson(S)], n.j, {type: 'application/json'})];
+  try { await navigator.share({files, title: 'Speed breaker drive ' + S.sess.id}); } catch (e) { if (e && e.name !== 'AbortError') toast('Sharing failed'); }
+});
+$('#aCsv').addEventListener('click', async () => { const a = ((await DB.all('marks')) || []).sort((x, y) => x.t - y.t); if (!a.length) return toast('No saved breakers yet'); save('speed-breakers_all.csv', [MH].concat(a.map(mRow)), 'text/csv'); });
+$('#aJson').addEventListener('click', async () => { const a = ((await DB.all('marks')) || []).sort((x, y) => x.t - y.t); if (!a.length) return toast('No saved breakers yet'); save('speed-breakers_all.json', [JSON.stringify({schema: 'speed-breaker-logger/breakers@1', exported: iso(now()), alert_radius_m: ALERT_M, count: a.length, breakers: a.map(m => mOut(m, false))}, null, 1)], 'application/json'); });
+document.addEventListener('visibilitychange', () => {
+  if (S.mode !== 'live') return;
+  if (document.hidden) { S.hidAt = now(); saveChunk(S.chunks.length - 1); saveGps(); saveSess(); }
+  else { if (S.hidAt) { const g = now() - S.hidAt; if (g > 1500) { S.sess.gaps.push([S.hidAt, now()]); toast(`Paused ${Math.round(g / 1000)} s while the screen was off`); } S.hidAt = 0; } wake(); }
+});
+window.addEventListener('pagehide', () => { if (S.mode === 'live') { saveChunk(S.chunks.length - 1); saveGps(); saveSess(); } });
+$('#ghForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (EMBED) return;
+  const repo = $('#ghRepo').value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '');
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return ghSay('Enter the repository as owner/name, for example your-name/road-data.', true);
+  const token = $('#ghTok').value.trim() || (GH.cfg && GH.cfg.token) || '';
+  if (!token) return ghSay('Paste an access token first.', true);
+  const c = {repo, branch: $('#ghBranch').value.trim(), folder: $('#ghDir').value.trim().replace(/^\/+|\/+$/g, ''), token, auto: $('#ghAuto').checked, trace: $('#ghTrace').checked};
+  const btn = $('#ghSave'); btn.disabled = true; ghSay(`Checking access to ${repo}…`);
+  try {
+    const k = await ghCheck(c);
+    c.branch = k.branch; ghStore(c); $('#ghTok').value = ''; ghRender();
+    ghSay(`Connected to ${repo} on ${c.branch}.${k.empty ? ' The repository is empty, so the first upload will start it with a README.' : ''}${k.priv ? '' : ' This repository is public: anyone can see the drives, including the GPS tracks.'}`);
+    await loadHistory(); ghPump();
+  } catch (x) { ghSay(ghErr(x), true); }
+  finally { btn.disabled = false; }
+});
+['#ghAuto', '#ghTrace'].forEach(id => $(id).addEventListener('change', () => { if (!GH.cfg) return; GH.cfg.auto = $('#ghAuto').checked; GH.cfg.trace = $('#ghTrace').checked; ghStore(GH.cfg); }));
+$('#ghForget').addEventListener('click', e => confirmTap(e.currentTarget, () => { if (GH.cfg) { delete GH.cfg.token; ghStore(GH.cfg); } ghRender(); loadHistory(); ghSay('Token removed from this phone. Uploads are off.'); }));
+$('#ghAll').addEventListener('click', async () => {
+  const list = ((await DB.all('sessions')) || []).filter(s => s.mode === 'live' && s.endedAt && s.gh !== 'done');
+  if (!list.length) return ghSay('Every saved drive is already on GitHub.');
+  for (const s of list) await DB.merge(s.id, {gh: 'pending', ghErr: null});
+  await loadHistory(); ghPump();
+});
+window.addEventListener('online', () => ghPump());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) ghPump(); });
+setInterval(() => { if (!document.hidden) ghPump(); }, 30000);
+function bindCross(cv) {
+  const set = e => { const b = cv.getBoundingClientRect(), f = (e.clientX - b.left - PADL) / (b.width - PADL - PADR); if (f < 0 || f > 1) { if (e.pointerType === 'mouse') S.crossF = null; } else { S.crossF = f; S.crossUntil = Infinity; } S.dirty = S.mapDirty = true; updLegends(); };
+  cv.addEventListener('pointermove', set); cv.addEventListener('pointerdown', set);
+  cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { S.crossF = null; S.dirty = S.mapDirty = true; updLegends(); } });
+  cv.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') S.crossUntil = performance.now() + 3000; });
+  cv.addEventListener('pointercancel', () => { S.crossUntil = performance.now() + 1500; });
+}
+function size(o) { const b = o.cv.getBoundingClientRect(), d = Math.min(2.5, window.devicePixelRatio || 1); o.W = b.width; o.H = b.height; o.dpr = d; o.cv.width = Math.max(1, Math.round(b.width * d)); o.cv.height = Math.max(1, Math.round(b.height * d)); }
+const figs = charts.concat([MAP]);
+const roFig = new ResizeObserver(es => { for (const e of es) { const o = figs.find(x => x.cv.parentElement === e.target); if (o) size(o); } S.dirty = S.mapDirty = true; });
+const ioFig = new IntersectionObserver(es => { for (const e of es) { const o = figs.find(x => x.cv.parentElement === e.target); if (o) o.vis = e.isIntersecting; } S.dirty = true; }, {rootMargin: '120px'});
+figs.forEach(o => { roFig.observe(o.cv.parentElement); ioFig.observe(o.cv.parentElement); });
+charts.forEach(ch => bindCross(ch.cv));
+const moTheme = new MutationObserver(readCols);
+moTheme.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readCols); } catch (e) {}
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { S.dirty = S.mapDirty = true; });
+
+/* ---------- main loop ---------- */
+let tDraw = 0, tStat = 0, tMap = 0, tMeta = 0, tSave = 0;
+function loop(ts) {
+  requestAnimationFrame(loop);
+  if (S.mode === 'demo') runDemo();
+  const tn = now(), lt = lastT();
+  for (const m of S.marks) if (m.pending && (lt >= m.t + POST || tn >= m.t + POST + 3000)) finishMark(m);
+  if (S.crossF != null && performance.now() > S.crossUntil) { S.crossF = null; S.dirty = S.mapDirty = true; }
+  if (S.persist && tn - tSave > 10000) { tSave = tn; saveChunk(S.chunks.length - 1); saveGps(); saveSess(); }
+  if (document.hidden) return;
+  if (ts - tDraw >= 33 && (isRec() || S.dirty)) { tDraw = ts; S.dirty = false; for (const ch of charts) if (ch.vis) drawChart(ch); }
+  if (ts - tStat >= 250) { tStat = ts; updStats(); }
+  if (ts - tMeta >= 1000) { tMeta = ts; if (isRec()) renderMeta(); }
+  if (S.mapDirty || (isRec() && ts - tMap >= 1000)) { tMap = ts; S.mapDirty = false; drawMap(); }
+}
+
+/* ---------- start ---------- */
+readCols();
+let canShare = false;
+try { canShare = !EMBED && !!navigator.canShare && navigator.canShare({files: [new File(['a'], 'a.csv', {type: 'text/csv'})]}); } catch (e) {}
+$('#xShare').hidden = !canShare;
+function dlUI() { const off = EMBED && !DL; document.body.classList.toggle('nodl', off); $('#dlNote').hidden = !off; }
+dlUI();
+if (EMBED) note('Preview inside Claude: motion sensors and GPS are blocked here, so this is a simulated drive. To record real roads, open the hosted copy of this page in Chrome or Safari on your phone.');
+else if (!window.isSecureContext) note('Motion sensors and GPS need a secure page. Open this page from an https:// address.');
+setUI(); renderMarks(); ghRender();
+if (EMBED) { $('#ghForm').querySelectorAll('input,button').forEach(x => { x.disabled = true; }); ghSay('Uploading to GitHub works on the hosted page. This preview cannot reach other sites.'); }
+else if (GH.cfg && GH.cfg.token) ghSay(`Uploads go to ${GH.cfg.repo} on ${GH.cfg.branch}.`);
+DB.open().then(recover).then(loadHistory).then(ghPump);
+if (EMBED) startDemo(26000);
+requestAnimationFrame(loop);
+if (window.claude && typeof window.claude.use === 'function') { try { window.claude.use('downloads').then(d => { DL = d || null; dlUI(); }).catch(() => {}); } catch (e) {} }
+}
+</script>
+</body>
+</html>
